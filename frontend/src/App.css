@@ -213,3 +213,217 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+.academic-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 18px;
+}
+
+.academic-table th,
+.academic-table td {
+  padding: 14px 12px;
+  text-align: left;
+  border-bottom: 1px solid #d8dfd2;
+}
+
+.academic-table th {
+  background: #e8edda;
+  color: #164b3d;
+}
+
+.academic-table td {
+  color: #557065;
+}
+
+@media (max-width: 500px) {
+  .academic-table th,
+  .academic-table td {
+    padding: 10px 6px;
+    font-size: 13px;
+  }
+}
+
+/* ===== Projects page ===== */
+
+.project-summary {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.projects-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin: 28px 0 18px;
+}
+
+.projects-heading h2 {
+  margin: 0;
+  color: #174b3b;
+  font-size: 22px;
+}
+
+.projects-heading p {
+  margin: 5px 0 0;
+  color: #60796a;
+  font-size: 13px;
+}
+
+.project-count {
+  flex-shrink: 0;
+  padding: 7px 12px;
+  border-radius: 20px;
+  background: #e7eddf;
+  color: #315b47;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.project-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.project-card {
+  min-width: 0;
+  padding: 22px;
+  border: 1px solid #dce2d5;
+  border-radius: 16px;
+  background: #fffefa;
+  box-shadow: 0 3px 10px rgb(36 72 59 / 3%);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.project-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 8px 20px rgb(36 72 59 / 7%);
+}
+
+.project-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.project-icon {
+  display: grid;
+  width: 43px;
+  height: 43px;
+  place-items: center;
+  border-radius: 12px;
+  background: #edf1e5;
+  font-size: 22px;
+}
+
+.project-status {
+  padding: 5px 10px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.status-active {
+  background: #e1edda;
+  color: #28613d;
+}
+
+.status-done {
+  background: #dceee8;
+  color: #216754;
+}
+
+.status-planned {
+  background: #f8edcf;
+  color: #805c1c;
+}
+
+.project-category {
+  margin: 18px 0 5px;
+  color: #68816e;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+
+.project-card h3 {
+  margin: 0;
+  color: #174b3b;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.project-description {
+  min-height: 48px;
+  margin: 9px 0 22px;
+  color: #607568;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.progress-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  color: #526e61;
+  font-size: 12px;
+}
+
+.progress-label strong {
+  color: #245b43;
+  font-size: 13px;
+}
+
+.progress-track {
+  width: 100%;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 20px;
+  background: #e8ece3;
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: #4d946b;
+  transition: width 0.3s ease;
+}
+
+.project-card-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid #e6e9df;
+  color: #688071;
+  font-size: 11px;
+}
+
+@media (max-width: 900px) {
+  .project-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 700px) {
+  .project-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .project-card {
+    padding: 18px;
+  }
+
+  .projects-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
