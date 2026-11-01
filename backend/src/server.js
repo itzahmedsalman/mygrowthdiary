@@ -170,6 +170,221 @@ app.post('/api/skills', async (req, res) => {
   }
 });
 
+
+// 6. GET /api/projects — Fetch all projects with nested milestones
+app.get('/api/projects', async (req, res) => {
+  try {
+    const result = await db.query(
+      `SELECT
+         p.id,
+         p.name,
+         p.status,
+         p.last_progress_at AS "lastProgressAt",
+         COALESCE(
+           json_agg(
+             json_build_object(
+               'id', pm.id,
+               'title', pm.title,
+               'isCompleted', pm.is_completed
+             ) ORDER BY pm.id ASC
+           ) FILTER (WHERE pm.id IS NOT NULL),
+           '[]'::json
+         ) AS milestones
+       FROM projects p
+       LEFT JOIN project_milestones pm ON pm.project_id = p.id
+       WHERE p.user_id = 1
+       GROUP BY p.id
+       ORDER BY p.id ASC`
+    );
+    res.status(200).json(result.rows);
+  } catch (err) {
+    res.status(500).json({ error: { code: 'DB_ERROR', message: err.message } });
+  }
+});
+
+// 7. POST /api/projects — Validate and create a project (plus optional milestones)
+app.post('/api/projects', async (req, res) => {
+  const client = await db.pool.connect();
+  try {
+    const { name, status = 'active', milestones = [] } = req.body;
+    const validStatuses = ['planned', 'active', 'completed', 'on_hold'];
+
+    if (!name || typeof name !== 'string' || !name.trim()) {
+      return res.status(400).json({
+        error: { code: 'VALIDATION_ERROR', message: 'Project name is required.' }
+      });
+    }
+    if (!validStatuses.includes(status)) {
+      return res.status(400).json({
+        error: { code: 'VALIDATION_ERROR', message: 'Invalid project status.' }
+      });
+    }
+
+    await client.query('BEGIN');
+    const projRes = await client.query(
+      `INSERT INTO projects (user_id, name, status, last_progress_at)
+       VALUES (1, $1, $2, CURRENT_TIMESTAMP)
+       RETURNING id, name, status, last_progress_at AS "lastProgressAt"`,
+      [name.trim(), status]
+    );
+    const newProject = projRes.rows[0];
+    const insertedMilestones = [];
+
+    if (Array.isArray(milestones)) {
+      for (const m of milestones) {
+        const mTitle = typeof m === 'string' ? m : m?.title;
+        const isCompleted = typeof m === 'object' && Boolean(m?.isCompleted);
+        if (mTitle && mTitle.trim()) {
+          const mRes = await client.query(
+            `INSERT INTO project_milestones (project_id, title, is_completed)
+             VALUES ($1, $2, $3)
+             RETURNING id, title, is_completed AS "isCompleted"`,
+            [newProject.id, mTitle.trim(), isCompleted]
+          );
+          insertedMilestones.push(mRes.rows[0]);
+        }
+      }
+    }
+
+    await client.query('COMMIT');
+    res.status(201).json({ ...newProject, milestones: insertedMilestones });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    res.status(500).json({ error: { code: 'DB_ERROR', message: err.message } });
+  } finally {
+    client.release();
+  }
+});
+
+// 8. GET /api/research — Fetch all research records with nested milestones
+app.get('/api/research', async (req, res) => {
+  try {
+    const result = await db.query(
+      `SELECT
+         r.id,
+         r.title,
+         r.status,
+         r.last_activity_at AS "lastActivityAt",
+         COALESCE(
+           json_agg(
+             json_build_object(
+               'id', rm.id,
+               'title', rm.title,
+               'isCompleted', rm.is_completed
+             ) ORDER BY rm.id ASC
+           ) FILTER (WHERE rm.id IS NOT NULL),
+           '[]'::json
+         ) AS milestones
+       FROM research r
+       LEFT JOIN research_milestones rm ON rm.research_id = r.id
+       WHERE r.user_id = 1
+       GROUP BY r.id
+       ORDER BY r.id ASC`
+    );
+    res.status(200).json(result.rows);
+  } catch (err) {
+    res.status(500).json({ error: { code: 'DB_ERROR', message: err.message } });
+  }
+});
+
+// 9. POST /api/research — Validate and create a research record (plus optional milestones)
+app.post('/api/research', async (req, res) => {
+  const client = await db.pool.connect();
+  try {
+    const { title, status = 'literature_review', milestones = [] } = req.body;
+    const validStatuses = ['topic_selection', 'literature_review', 'drafting', 'published'];
+
+    if (!title || typeof title !== 'string' || !title.trim()) {
+      return res.status(400).json({
+        error: { code: 'VALIDATION_ERROR', message: 'Research title is required.' }
+      });
+    }
+    if (!validStatuses.includes(status)) {
+      return res.status(400).json({
+        error: { code: 'VALIDATION_ERROR', message: 'Invalid research status.' }
+      });
+    }
+
+    await client.query('BEGIN');
+    const resRecord = await client.query(
+      `INSERT INTO research (user_id, title, status, last_activity_at)
+       VALUES (1, $1, $2, CURRENT_TIMESTAMP)
+       RETURNING id, title, status, last_activity_at AS "lastActivityAt"`,
+      [title.trim(), status]
+    );
+    const newResearch = resRecord.rows[0];
+    const insertedMilestones = [];
+
+    if (Array.isArray(milestones)) {
+      for (const m of milestones) {
+        const mTitle = typeof m === 'string' ? m : m?.title;
+        const isCompleted = typeof m === 'object' && Boolean(m?.isCompleted);
+        if (mTitle && mTitle.trim()) {
+          const mRes = await client.query(
+            `INSERT INTO research_milestones (research_id, title, is_completed)
+             VALUES ($1, $2, $3)
+             RETURNING id, title, is_completed AS "isCompleted"`,
+            [newResearch.id, mTitle.trim(), isCompleted]
+          );
+          insertedMilestones.push(mRes.rows[0]);
+        }
+      }
+    }
+
+    await client.query('COMMIT');
+    res.status(201).json({ ...newResearch, milestones: insertedMilestones });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    res.status(500).json({ error: { code: 'DB_ERROR', message: err.message } });
+  } finally {
+    client.release();
+  }
+});
+
+// 10. GET /api/achievements — Fetch all achievement records ordered by date
+app.get('/api/achievements', async (req, res) => {
+  try {
+    const result = await db.query(
+      `SELECT id, title, TO_CHAR(date, 'YYYY-MM-DD') AS date, description
+       FROM achievements
+       WHERE user_id = 1
+       ORDER BY date DESC, id DESC`
+    );
+    res.status(200).json(result.rows);
+  } catch (err) {
+    res.status(500).json({ error: { code: 'DB_ERROR', message: err.message } });
+  }
+});
+
+// 11. POST /api/achievements — Validate and create an achievement record
+app.post('/api/achievements', async (req, res) => {
+  try {
+    const { title, date, description = '' } = req.body;
+
+    if (!title || typeof title !== 'string' || !title.trim()) {
+      return res.status(400).json({
+        error: { code: 'VALIDATION_ERROR', message: 'Achievement title is required.' }
+      });
+    }
+    if (!date || Number.isNaN(Date.parse(date))) {
+      return res.status(400).json({
+        error: { code: 'VALIDATION_ERROR', message: 'A valid date (YYYY-MM-DD) is required.' }
+      });
+    }
+
+    const result = await db.query(
+      `INSERT INTO achievements (user_id, title, date, description)
+       VALUES (1, $1, $2, $3)
+       RETURNING id, title, TO_CHAR(date, 'YYYY-MM-DD') AS date, description`,
+      [title.trim(), date, description.trim()]
+    );
+    res.status(201).json(result.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: { code: 'DB_ERROR', message: err.message } });
+  }
+});
+
+
 // Consistent 404 handler for unknown routes
 app.use((req, res) => {
   res.status(404).json({
