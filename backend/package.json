@@ -5,6 +5,7 @@
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
+    "db:reset": "node src/resetDb.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],
