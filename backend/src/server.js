@@ -1,10 +1,34 @@
 require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
+const crypto = require('crypto');
 const db = require('./db');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+
+// Helper functions for password hashing and token creation (never store plain-text passwords)
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derivedKey = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${derivedKey}`;
+}
+
+function verifyPassword(password, storedHash) {
+  if (!storedHash || !storedHash.includes(':')) return false;
+  const [salt, key] = storedHash.split(':');
+  const derivedKey = crypto.scryptSync(password, salt, 64).toString('hex');
+  return crypto.timingSafeEqual(Buffer.from(key, 'hex'), Buffer.from(derivedKey, 'hex'));
+}
+
+function generateToken(user) {
+  const payload = Buffer.from(
+    JSON.stringify({ id: user.id, email: user.email, exp: Date.now() + 7 * 24 * 60 * 60 * 1000 })
+  ).toString('base64url');
+  const secret = process.env.JWT_SECRET || 'dev_fallback_secret';
+  const signature = crypto.createHmac('sha256', secret).update(payload).digest('base64url');
+  return `${payload}.${signature}`;
+}
 
 // Middleware
 app.use(cors());
@@ -13,6 +37,80 @@ app.use(express.json());
 // 1. Health check endpoint (Fixed API Contract)
 app.get('/api/health', (req, res) => {
   res.status(200).json({ status: 'ok' });
+});
+
+// Auth: POST /api/auth/register
+app.post('/api/auth/register', async (req, res) => {
+  try {
+    const { name, email, password } = req.body;
+
+    if (!name || typeof name !== 'string' || !name.trim()) {
+      return res.status(400).json({
+        error: { code: 'VALIDATION_ERROR', message: 'Name is required.' }
+      });
+    }
+    if (!email || typeof email !== 'string' || !email.includes('@')) {
+      return res.status(400).json({
+        error: { code: 'VALIDATION_ERROR', message: 'A valid email is required.' }
+      });
+    }
+    if (!password || typeof password !== 'string' || password.length < 6) {
+      return res.status(400).json({
+        error: { code: 'VALIDATION_ERROR', message: 'Password must be at least 6 characters.' }
+      });
+    }
+
+    const passwordHash = hashPassword(password);
+    const result = await db.query(
+      `INSERT INTO users (name, email, password_hash)
+       VALUES ($1, $2, $3)
+       RETURNING id, name, email`,
+      [name.trim(), email.trim().toLowerCase(), passwordHash]
+    );
+
+    res.status(201).json({ user: result.rows[0] });
+  } catch (err) {
+    if (err.code === '23505') {
+      return res.status(409).json({
+        error: { code: 'EMAIL_EXISTS', message: 'An account with this email already exists.' }
+      });
+    }
+    res.status(500).json({ error: { code: 'DB_ERROR', message: err.message } });
+  }
+});
+
+// Auth: POST /api/auth/login
+app.post('/api/auth/login', async (req, res) => {
+  try {
+    const { email, password } = req.body;
+
+    if (!email || !password) {
+      return res.status(400).json({
+        error: { code: 'VALIDATION_ERROR', message: 'Email and password are required.' }
+      });
+    }
+
+    const result = await db.query(
+      `SELECT id, name, email, password_hash
+       FROM users
+       WHERE email = $1`,
+      [String(email).trim().toLowerCase()]
+    );
+
+    const userRow = result.rows[0];
+    if (!userRow || !verifyPassword(String(password), userRow.password_hash)) {
+      return res.status(401).json({
+        error: { code: 'INVALID_CREDENTIALS', message: 'Invalid email or password.' }
+      });
+    }
+
+    const user = { id: userRow.id, name: userRow.name, email: userRow.email };
+    const token = generateToken(user);
+
+    res.status(200).json({ user, token });
+  } catch (err) {
+    res.status(500).json({ error: { code: 'DB_ERROR', message: err.message } });
+  }
 });
 
 // 2. GET /api/academic-records — Fetch all semester records ordered chronologically
