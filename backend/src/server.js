@@ -3,6 +3,7 @@ const express = require('express');
 const cors = require('cors');
 const crypto = require('crypto');
 const db = require('./db');
+const { buildHealthAndNextSteps } = require('./analytics');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -482,6 +483,26 @@ app.post('/api/achievements', async (req, res) => {
   }
 });
 
+
+// 12. GET /api/health-check — Explainable inactivity and development health rules
+app.get('/api/health-check', async (req, res) => {
+  try {
+    const { healthAlerts } = await buildHealthAndNextSteps(1);
+    res.status(200).json(healthAlerts);
+  } catch (err) {
+    res.status(500).json({ error: { code: 'DB_ERROR', message: err.message } });
+  }
+});
+
+// 13. GET /api/next-steps — Actionable suggestions grounded in stored records/rules
+app.get('/api/next-steps', async (req, res) => {
+  try {
+    const { nextSteps } = await buildHealthAndNextSteps(1);
+    res.status(200).json(nextSteps);
+  } catch (err) {
+    res.status(500).json({ error: { code: 'DB_ERROR', message: err.message } });
+  }
+});
 
 // Consistent 404 handler for unknown routes
 app.use((req, res) => {
