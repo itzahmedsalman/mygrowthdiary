@@ -3,7 +3,11 @@ const express = require('express');
 const cors = require('cors');
 const crypto = require('crypto');
 const db = require('./db');
-const { buildHealthAndNextSteps } = require('./analytics');
+const {
+  buildHealthAndNextSteps,
+  buildDashboardData,
+  buildReportSummary
+} = require('./analytics');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -499,6 +503,27 @@ app.get('/api/next-steps', async (req, res) => {
   try {
     const { nextSteps } = await buildHealthAndNextSteps(1);
     res.status(200).json(nextSteps);
+  } catch (err) {
+    res.status(500).json({ error: { code: 'DB_ERROR', message: err.message } });
+  }
+});
+
+
+// 14. GET /api/dashboard — Complete dashboard summary, activity, timeline, and alerts
+app.get('/api/dashboard', async (req, res) => {
+  try {
+    const data = await buildDashboardData(1);
+    res.status(200).json(data);
+  } catch (err) {
+    res.status(500).json({ error: { code: 'DB_ERROR', message: err.message } });
+  }
+});
+
+// 15. GET /api/reports/summary — Progress summary grounded in stored records/rules
+app.get('/api/reports/summary', async (req, res) => {
+  try {
+    const report = await buildReportSummary(1);
+    res.status(200).json(report);
   } catch (err) {
     res.status(500).json({ error: { code: 'DB_ERROR', message: err.message } });
   }

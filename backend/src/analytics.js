@@ -68,7 +68,7 @@ async function buildHealthAndNextSteps(userId = 1) {
     });
   }
 
-  // Rule 3: Next incomplete topic or research milestone
+  // Rule 3: Next incomplete research milestone
   const pendingResearchRes = await db.query(
     `SELECT r.id, r.title, rm.title AS milestone_title
      FROM research r
@@ -94,4 +94,116 @@ async function buildHealthAndNextSteps(userId = 1) {
   return { healthAlerts, nextSteps };
 }
 
-module.exports = { buildHealthAndNextSteps };
+async function buildDashboardData(userId = 1) {
+  const [
+    academicRes,
+    skillsAggRes,
+    projectsAggRes,
+    researchAggRes,
+    achievementsAggRes,
+    activityRes,
+    timelineRes,
+    { healthAlerts, nextSteps }
+  ] = await Promise.all([
+    db.query(
+      `SELECT id, semester, cgpa::FLOAT AS cgpa, recorded_at AS "recordedAt"
+       FROM academic_records
+       WHERE user_id = $1
+       ORDER BY recorded_at ASC, id ASC`,
+      [userId]
+    ),
+    db.query(
+      `SELECT
+         COUNT(*)::INT AS "totalSkills",
+         COUNT(*) FILTER (WHERE status = 'completed')::INT AS "completedSkills",
+         COUNT(*) FILTER (WHERE status = 'in_progress')::INT AS "inProgressSkills",
+         COALESCE(ROUND(AVG(progress_percent))::INT, 0) AS "averageProgressPercent"
+       FROM skills WHERE user_id = $1`,
+      [userId]
+    ),
+    db.query(
+      `SELECT
+         COUNT(*)::INT AS "totalProjects",
+         COUNT(*) FILTER (WHERE status = 'active')::INT AS "activeProjects",
+         COUNT(*) FILTER (WHERE status = 'completed')::INT AS "completedProjects"
+       FROM projects WHERE user_id = $1`,
+      [userId]
+    ),
+    db.query(
+      `SELECT
+         COUNT(*)::INT AS "totalResearch",
+         COUNT(*) FILTER (WHERE status = 'published')::INT AS "publishedCount"
+       FROM research WHERE user_id = $1`,
+      [userId]
+    ),
+    db.query(
+      `SELECT COUNT(*)::INT AS "totalAchievements"
+       FROM achievements WHERE user_id = $1`,
+      [userId]
+    ),
+    db.query(
+      `SELECT id, category, title, occurred_at AS "occurredAt"
+       FROM activity_logs
+       WHERE user_id = $1 AND entry_type = 'activity'
+       ORDER BY occurred_at DESC, id DESC
+       LIMIT 5`,
+      [userId]
+    ),
+    db.query(
+      `SELECT id, category, title, occurred_at AS "occurredAt"
+       FROM activity_logs
+       WHERE user_id = $1 AND entry_type = 'timeline'
+       ORDER BY occurred_at DESC, id DESC
+       LIMIT 10`,
+      [userId]
+    ),
+    buildHealthAndNextSteps(userId)
+  ]);
+
+  const semesters = academicRes.rows;
+  const latestCgpa = semesters.length ? semesters[semesters.length - 1].cgpa : 0;
+  const previousCgpa = semesters.length > 1 ? semesters[semesters.length - 2].cgpa : latestCgpa;
+  const cgpaDelta = Number((latestCgpa - previousCgpa).toFixed(2));
+
+  return {
+    academic: {
+      currentCgpa: latestCgpa,
+      cgpaDelta,
+      trend: cgpaDelta > 0 ? 'improving' : cgpaDelta < 0 ? 'declining' : 'stable',
+      semesters
+    },
+    skillsSummary: skillsAggRes.rows[0],
+    projectsSummary: projectsAggRes.rows[0],
+    researchSummary: researchAggRes.rows[0],
+    achievementsSummary: achievementsAggRes.rows[0],
+    attentionItems: healthAlerts,
+    nextSteps,
+    recentActivity: activityRes.rows,
+    timeline: timelineRes.rows
+  };
+}
+
+async function buildReportSummary(userId = 1) {
+  const dashboard = await buildDashboardData(userId);
+  const highlights = [
+    `Current CGPA is ${dashboard.academic.currentCgpa} (${dashboard.academic.trend}, delta: ${dashboard.academic.cgpaDelta >= 0 ? '+' : ''}${dashboard.academic.cgpaDelta}).`,
+    `${dashboard.skillsSummary.completedSkills} of ${dashboard.skillsSummary.totalSkills} skills completed (avg progress: ${dashboard.skillsSummary.averageProgressPercent}%).`,
+    `${dashboard.achievementsSummary.totalAchievements} recorded achievements and ${dashboard.projectsSummary.activeProjects} active projects.`
+  ];
+
+  const risks = dashboard.attentionItems.map((item) => item.detail);
+  const suggestions = dashboard.nextSteps.map((step) => `${step.title}: ${step.reason}`);
+
+  return {
+    generatedAt: new Date().toISOString(),
+    highlights,
+    risks,
+    suggestions
+  };
+}
+
+module.exports = {
+  buildHealthAndNextSteps,
+  buildDashboardData,
+  buildReportSummary
+};
