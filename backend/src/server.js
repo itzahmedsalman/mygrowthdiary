@@ -529,6 +529,89 @@ app.get('/api/reports/summary', async (req, res) => {
   }
 });
 
+
+// 16. POST /api/assistant/message — Grounded AI Development Assistant with rule-based fallback
+app.post('/api/assistant/message', async (req, res) => {
+  try {
+    const { message } = req.body;
+
+    if (!message || typeof message !== 'string' || !message.trim()) {
+      return res.status(400).json({
+        error: { code: 'VALIDATION_ERROR', message: 'A non-empty message is required.' }
+      });
+    }
+
+    const text = message.trim().toLowerCase();
+    const dashboard = await buildDashboardData(1);
+
+    // Polite guardrail for irrelevant topics (never invent database facts)
+    const relevantKeywords = [
+      'cgpa', 'gpa', 'semester', 'academic', 'grade',
+      'skill', 'learn', 'topic', 'c++', 'sql', 'postgres', 'git',
+      'project', 'milestone', 'research', 'paper', 'achievement',
+      'health', 'inactive', 'alert', 'risk', 'next', 'step', 'suggest',
+      'summary', 'report', 'progress', 'status', 'hello', 'hi', 'help'
+    ];
+
+    const isRelevant = relevantKeywords.some((kw) => text.includes(kw));
+
+    if (!isRelevant) {
+      return res.status(200).json({
+        answer:
+          'I am your MyGrowthDiary assistant. I can only answer questions grounded in your stored academic records, skills, projects, research, achievements, and development health rules. Try asking about your CGPA trend, inactive skills, or next steps!',
+        relatedItems: []
+      });
+    }
+
+    // Grounded rule-based response builder using real PostgreSQL data
+    let answer = '';
+    let relatedItems = [];
+
+    if (text.includes('cgpa') || text.includes('gpa') || text.includes('academic') || text.includes('semester')) {
+      const { currentCgpa, cgpaDelta, trend, semesters } = dashboard.academic;
+      answer = `Based on ${semesters.length} stored semesters, your current CGPA is ${currentCgpa} (${trend}, change of ${cgpaDelta >= 0 ? '+' : ''}${cgpaDelta} from the previous semester).`;
+      relatedItems = semesters.map((s) => ({
+        type: 'academic',
+        id: s.id,
+        title: `${s.semester}: CGPA ${s.cgpa}`
+      }));
+    } else if (text.includes('health') || text.includes('inactive') || text.includes('alert') || text.includes('risk')) {
+      if (dashboard.attentionItems.length === 0) {
+        answer = 'All your active skills and projects meet the activity thresholds (no items inactive beyond 7–14 days).';
+      } else {
+        const summaries = dashboard.attentionItems.map((a) => a.title).join('; ');
+        answer = `Database health rules found ${dashboard.attentionItems.length} attention item(s): ${summaries}.`;
+        relatedItems = dashboard.attentionItems.map((a) => ({
+          type: a.category,
+          id: a.id,
+          title: a.title
+        }));
+      }
+    } else if (text.includes('skill') || text.includes('c++') || text.includes('learn')) {
+      const s = dashboard.skillsSummary;
+      answer = `You have ${s.totalSkills} tracked skills (${s.completedSkills} completed, ${s.inProgressSkills} in progress) with an average completion of ${s.averageProgressPercent}%.`;
+      relatedItems = dashboard.attentionItems.filter((a) => a.category === 'skill');
+    } else if (text.includes('project') || text.includes('milestone')) {
+      const p = dashboard.projectsSummary;
+      answer = `You have ${p.totalProjects} projects in the database (${p.activeProjects} active, ${p.completedProjects} completed).`;
+      relatedItems = dashboard.attentionItems.filter((a) => a.category === 'project');
+    } else {
+      // Default: Next steps and overall summary
+      const topSteps = dashboard.nextSteps.map((st) => st.title).join('; ');
+      answer = `Here is your grounded status: Current CGPA is ${dashboard.academic.currentCgpa} (${dashboard.academic.trend}), average skill progress is ${dashboard.skillsSummary.averageProgressPercent}%, and recommended next steps are: ${topSteps || 'Keep up the steady progress!'}.`;
+      relatedItems = dashboard.nextSteps.map((st) => ({
+        type: st.targetType,
+        id: st.targetId,
+        title: st.title
+      }));
+    }
+
+    res.status(200).json({ answer, relatedItems });
+  } catch (err) {
+    res.status(500).json({ error: { code: 'DB_ERROR', message: err.message } });
+  }
+});
+
 // Consistent 404 handler for unknown routes
 app.use((req, res) => {
   res.status(404).json({
