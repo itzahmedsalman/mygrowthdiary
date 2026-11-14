@@ -1,6 +1,32 @@
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import "./App.css";
+
+// ==============================
+// LOCAL STORAGE
+// ==============================
+
+function loadData(key, initialData) {
+  try {
+    const savedData = localStorage.getItem(key);
+    return savedData ? JSON.parse(savedData) : initialData;
+  } catch (error) {
+    console.error("Error loading data:", error);
+    return initialData;
+  }
+}
+
+function saveData(key, data) {
+  try {
+    localStorage.setItem(key, JSON.stringify(data));
+  } catch (error) {
+    console.error("Error saving data:", error);
+  }
+}
+
+// ==============================
+// INITIAL DATA
+// ==============================
 
 const initialSkills = [
   { id: 1, name: "HTML & CSS", category: "Frontend", progress: 80 },
@@ -47,25 +73,171 @@ const navItems = [
   "AI Assistant",
 ];
 
+// ==============================
+// REUSABLE COMPONENTS
+// IMPORTANT: Keep these OUTSIDE App
+// ==============================
+
+function ProgressBar({ value }) {
+  return (
+    <div className="progress-track">
+      <div
+        className="progress-fill"
+        style={{ width: `${value}%` }}
+      />
+    </div>
+  );
+}
+
+function PageHeader({ title, description }) {
+  return (
+    <header className="page-header">
+      <div>
+        <p className="eyebrow">MY GROWTH DIARY</p>
+        <h1>{title}</h1>
+        <p className="subtitle">{description}</p>
+      </div>
+      <div className="profile-avatar" title="User profile">S</div>
+    </header>
+  );
+}
+
+function Panel({ title, children, className = "" }) {
+  return (
+    <section className={`panel ${className}`}>
+      {title && <h3>{title}</h3>}
+      {children}
+    </section>
+  );
+}
+
+function StatCard({ label, value, note }) {
+  return (
+    <article className="stat-card">
+      <span>{label}</span>
+      <h2>{value}</h2>
+      <p>{note}</p>
+    </article>
+  );
+}
+
+const actionButtonStyle = {
+  padding: "8px 14px",
+  borderRadius: "8px",
+  border: "1px solid #dce6df",
+  cursor: "pointer",
+  fontWeight: 600,
+  fontSize: "13px",
+};
+
+const editButtonStyle = {
+  ...actionButtonStyle,
+  background: "#edf5ef",
+  color: "#285b3d",
+};
+
+const deleteButtonStyle = {
+  ...actionButtonStyle,
+  background: "#fff0ef",
+  color: "#b42318",
+  border: "1px solid #f5d0cd",
+};
+
+// ==============================
+// MAIN APP
+// ==============================
+
 function App() {
   const [activePage, setActivePage] = useState("Dashboard");
+
   const [skills] = useState(initialSkills);
-  const [projects, setProjects] = useState(initialProjects);
-  const [research, setResearch] = useState(initialResearch);
-  const [achievements, setAchievements] = useState(initialAchievements);
-  const [goals, setGoals] = useState(initialGoals);
-  const [healthChecks, setHealthChecks] = useState([]);
+
+  const [projects, setProjects] = useState(() =>
+    loadData("mgd_projects", initialProjects)
+  );
+
+  const [research, setResearch] = useState(() =>
+    loadData("mgd_research", initialResearch)
+  );
+
+  const [achievements, setAchievements] = useState(() =>
+    loadData("mgd_achievements", initialAchievements)
+  );
+
+  const [goals, setGoals] = useState(() =>
+    loadData("mgd_goals", initialGoals)
+  );
+
+  const [healthChecks, setHealthChecks] = useState(() =>
+    loadData("mgd_healthChecks", [])
+  );
+
   const [researchTitle, setResearchTitle] = useState("");
   const [researchTopic, setResearchTopic] = useState("");
+
   const [achievementTitle, setAchievementTitle] = useState("");
   const [achievementCategory, setAchievementCategory] = useState("Learning");
+
   const [goalTitle, setGoalTitle] = useState("");
   const [projectSearch, setProjectSearch] = useState("");
+
   const [assistantQuestion, setAssistantQuestion] = useState("");
   const [assistantMessage, setAssistantMessage] = useState("");
 
+  // EDIT STATES
+
+  const [editingProjectId, setEditingProjectId] = useState(null);
+  const [projectEditForm, setProjectEditForm] = useState({
+    name: "",
+    category: "",
+    status: "Planning",
+    progress: 0,
+  });
+
+  const [editingResearchId, setEditingResearchId] = useState(null);
+  const [researchEditForm, setResearchEditForm] = useState({
+    title: "",
+    topic: "",
+    status: "Planning",
+    date: "",
+  });
+
+  const [editingAchievementId, setEditingAchievementId] = useState(null);
+  const [achievementEditForm, setAchievementEditForm] = useState({
+    title: "",
+    category: "Learning",
+    date: "",
+  });
+
+  // SAVE DATA AUTOMATICALLY
+
+  useEffect(() => {
+    saveData("mgd_projects", projects);
+  }, [projects]);
+
+  useEffect(() => {
+    saveData("mgd_research", research);
+  }, [research]);
+
+  useEffect(() => {
+    saveData("mgd_achievements", achievements);
+  }, [achievements]);
+
+  useEffect(() => {
+    saveData("mgd_goals", goals);
+  }, [goals]);
+
+  useEffect(() => {
+    saveData("mgd_healthChecks", healthChecks);
+  }, [healthChecks]);
+
+  // CALCULATIONS
+
   const completedGoals = goals.filter((goal) => goal.done).length;
-  const completedProjects = projects.filter((project) => project.status === "Completed").length;
+
+  const completedProjects = projects.filter(
+    (project) => project.status === "Completed"
+  ).length;
 
   const filteredProjects = useMemo(
     () =>
@@ -75,8 +247,13 @@ function App() {
     [projects, projectSearch]
   );
 
+  // ==============================
+  // ADD FUNCTIONS
+  // ==============================
+
   function addResearch(event) {
     event.preventDefault();
+
     if (!researchTitle.trim() || !researchTopic.trim()) return;
 
     setResearch((previous) => [
@@ -89,12 +266,14 @@ function App() {
         date: new Date().toISOString().slice(0, 10),
       },
     ]);
+
     setResearchTitle("");
     setResearchTopic("");
   }
 
   function addAchievement(event) {
     event.preventDefault();
+
     if (!achievementTitle.trim()) return;
 
     setAchievements((previous) => [
@@ -106,19 +285,30 @@ function App() {
         date: new Date().toISOString().slice(0, 10),
       },
     ]);
+
     setAchievementTitle("");
   }
 
   function addGoal(event) {
     event.preventDefault();
+
     if (!goalTitle.trim()) return;
 
     setGoals((previous) => [
       ...previous,
-      { id: Date.now(), title: goalTitle.trim(), done: false },
+      {
+        id: Date.now(),
+        title: goalTitle.trim(),
+        done: false,
+      },
     ]);
+
     setGoalTitle("");
   }
+
+  // ==============================
+  // GOAL AND HEALTH FUNCTIONS
+  // ==============================
 
   function toggleGoal(id) {
     setGoals((previous) =>
@@ -136,64 +326,197 @@ function App() {
     );
   }
 
+  // ==============================
+  // PROJECT FUNCTIONS
+  // ==============================
+
   function updateProjectStatus(id, status) {
     setProjects((previous) =>
       previous.map((project) =>
         project.id === id
-          ? { ...project, status, progress: status === "Completed" ? 100 : project.progress }
+          ? {
+              ...project,
+              status,
+              progress: status === "Completed" ? 100 : project.progress,
+            }
           : project
       )
     );
   }
 
+  function startProjectEdit(project) {
+    setEditingProjectId(project.id);
+
+    setProjectEditForm({
+      name: project.name,
+      category: project.category,
+      status: project.status,
+      progress: project.progress,
+    });
+  }
+
+  function saveProjectEdit(event) {
+    event.preventDefault();
+
+    if (!projectEditForm.name.trim() || !projectEditForm.category.trim()) {
+      alert("Please fill in the project name and category.");
+      return;
+    }
+
+    const progress = Math.min(
+      100,
+      Math.max(0, Number(projectEditForm.progress) || 0)
+    );
+
+    setProjects((previous) =>
+      previous.map((project) =>
+        project.id === editingProjectId
+          ? {
+              ...project,
+              ...projectEditForm,
+              name: projectEditForm.name.trim(),
+              category: projectEditForm.category.trim(),
+              progress:
+                projectEditForm.status === "Completed" ? 100 : progress,
+            }
+          : project
+      )
+    );
+
+    setEditingProjectId(null);
+  }
+
+  function deleteProject(id) {
+    if (!window.confirm("Are you sure you want to delete this project?")) {
+      return;
+    }
+
+    setProjects((previous) =>
+      previous.filter((project) => project.id !== id)
+    );
+
+    setEditingProjectId(null);
+  }
+
+  // ==============================
+  // RESEARCH FUNCTIONS
+  // ==============================
+
+  function startResearchEdit(item) {
+    setEditingResearchId(item.id);
+
+    setResearchEditForm({
+      title: item.title,
+      topic: item.topic,
+      status: item.status,
+      date: item.date,
+    });
+  }
+
+  function saveResearchEdit(event) {
+    event.preventDefault();
+
+    if (!researchEditForm.title.trim() || !researchEditForm.topic.trim()) {
+      alert("Please fill in the research title and topic.");
+      return;
+    }
+
+    setResearch((previous) =>
+      previous.map((item) =>
+        item.id === editingResearchId
+          ? {
+              ...item,
+              ...researchEditForm,
+              title: researchEditForm.title.trim(),
+              topic: researchEditForm.topic.trim(),
+            }
+          : item
+      )
+    );
+
+    setEditingResearchId(null);
+  }
+
+  function deleteResearch(id) {
+    if (!window.confirm("Are you sure you want to delete this research activity?")) {
+      return;
+    }
+
+    setResearch((previous) =>
+      previous.filter((item) => item.id !== id)
+    );
+
+    setEditingResearchId(null);
+  }
+
+  // ==============================
+  // ACHIEVEMENT FUNCTIONS
+  // ==============================
+
+  function startAchievementEdit(item) {
+    setEditingAchievementId(item.id);
+
+    setAchievementEditForm({
+      title: item.title,
+      category: item.category,
+      date: item.date,
+    });
+  }
+
+  function saveAchievementEdit(event) {
+    event.preventDefault();
+
+    if (!achievementEditForm.title.trim()) {
+      alert("Please enter an achievement title.");
+      return;
+    }
+
+    setAchievements((previous) =>
+      previous.map((item) =>
+        item.id === editingAchievementId
+          ? {
+              ...item,
+              ...achievementEditForm,
+              title: achievementEditForm.title.trim(),
+            }
+          : item
+      )
+    );
+
+    setEditingAchievementId(null);
+  }
+
+  function deleteAchievement(id) {
+    if (!window.confirm("Are you sure you want to delete this achievement?")) {
+      return;
+    }
+
+    setAchievements((previous) =>
+      previous.filter((item) => item.id !== id)
+    );
+
+    setEditingAchievementId(null);
+  }
+
+  // ==============================
+  // AI ASSISTANT
+  // ==============================
+
   function sendAssistantQuestion(event) {
     event.preventDefault();
+
     if (!assistantQuestion.trim()) return;
+
     setAssistantMessage(
       "This is a UI preview. Connect an AI API in a future integration step to receive real AI-generated answers."
     );
+
     setAssistantQuestion("");
   }
 
-  function ProgressBar({ value }) {
-    return (
-      <div className="progress-track">
-        <div className="progress-fill" style={{ width: `${value}%` }} />
-      </div>
-    );
-  }
-
-  function PageHeader({ title, description }) {
-    return (
-      <header className="page-header">
-        <div>
-          <p className="eyebrow">MY GROWTH DIARY</p>
-          <h1>{title}</h1>
-          <p className="subtitle">{description}</p>
-        </div>
-        <div className="profile-avatar" title="User profile">S</div>
-      </header>
-    );
-  }
-
-  function Panel({ title, children, className = "" }) {
-    return (
-      <section className={`panel ${className}`}>
-        {title && <h3>{title}</h3>}
-        {children}
-      </section>
-    );
-  }
-
-  function StatCard({ label, value, note }) {
-    return (
-      <article className="stat-card">
-        <span>{label}</span>
-        <h2>{value}</h2>
-        <p>{note}</p>
-      </article>
-    );
-  }
+  // ==============================
+  // DASHBOARD
+  // ==============================
 
   function DashboardPage() {
     return (
@@ -226,15 +549,26 @@ function App() {
           <Panel title="Recent Activities">
             <div className="activity-item">
               <span className="activity-dot" />
-              <div><strong>MyGrowthDiary project</strong><p>Frontend development in progress</p></div>
+              <div>
+                <strong>MyGrowthDiary project</strong>
+                <p>Frontend development in progress</p>
+              </div>
             </div>
+
             <div className="activity-item">
               <span className="activity-dot" />
-              <div><strong>React learning</strong><p>Improving frontend skills</p></div>
+              <div>
+                <strong>React learning</strong>
+                <p>Improving frontend skills</p>
+              </div>
             </div>
+
             <div className="activity-item">
               <span className="activity-dot" />
-              <div><strong>Academic tracking</strong><p>Monitoring semester progress</p></div>
+              <div>
+                <strong>Academic tracking</strong>
+                <p>Monitoring semester progress</p>
+              </div>
             </div>
           </Panel>
         </div>
@@ -260,28 +594,65 @@ function App() {
     );
   }
 
+  // ==============================
+  // ACADEMIC
+  // ==============================
+
   function AcademicPage() {
     return (
       <>
-        <PageHeader title="Academic Progress" description="Monitor your academic performance and semester goals." />
+        <PageHeader
+          title="Academic Progress"
+          description="Monitor your academic performance and semester goals."
+        />
+
         <div className="stats-grid three-stats">
           <StatCard label="Current CGPA" value="3.48" note="Sample academic data" />
           <StatCard label="Semester" value="04" note="Current semester" />
           <StatCard label="Completed Courses" value="18" note="Sample course count" />
         </div>
+
         <Panel title="Semester Overview">
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Semester</th><th>Courses</th><th>CGPA</th><th>Status</th></tr></thead>
+              <thead>
+                <tr>
+                  <th>Semester</th>
+                  <th>Courses</th>
+                  <th>CGPA</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
               <tbody>
-                <tr><td>Semester 1</td><td>5</td><td>3.50</td><td><span className="status success">Completed</span></td></tr>
-                <tr><td>Semester 2</td><td>5</td><td>3.45</td><td><span className="status success">Completed</span></td></tr>
-                <tr><td>Semester 3</td><td>5</td><td>3.48</td><td><span className="status success">Completed</span></td></tr>
-                <tr><td>Semester 4</td><td>5</td><td>--</td><td><span className="status progress-status">Ongoing</span></td></tr>
+                <tr>
+                  <td>Semester 1</td>
+                  <td>5</td>
+                  <td>3.50</td>
+                  <td><span className="status success">Completed</span></td>
+                </tr>
+                <tr>
+                  <td>Semester 2</td>
+                  <td>5</td>
+                  <td>3.45</td>
+                  <td><span className="status success">Completed</span></td>
+                </tr>
+                <tr>
+                  <td>Semester 3</td>
+                  <td>5</td>
+                  <td>3.48</td>
+                  <td><span className="status success">Completed</span></td>
+                </tr>
+                <tr>
+                  <td>Semester 4</td>
+                  <td>5</td>
+                  <td>--</td>
+                  <td><span className="status progress-status">Ongoing</span></td>
+                </tr>
               </tbody>
             </table>
           </div>
         </Panel>
+
         <Panel title="Academic Goals">
           <ul className="clean-list">
             <li>Maintain a consistent study routine.</li>
@@ -293,34 +664,63 @@ function App() {
     );
   }
 
+  // ==============================
+  // SKILLS
+  // ==============================
+
   function SkillsPage() {
     return (
       <>
-        <PageHeader title="Skills & Learning" description="Track skills, learning topics and your progress." />
+        <PageHeader
+          title="Skills & Learning"
+          description="Track skills, learning topics and your progress."
+        />
+
         <Panel title="My Skills">
           {skills.map((skill) => (
             <div className="skill-row" key={skill.id}>
               <div className="progress-heading">
-                <div><strong>{skill.name}</strong><p className="muted">{skill.category}</p></div>
+                <div>
+                  <strong>{skill.name}</strong>
+                  <p className="muted">{skill.category}</p>
+                </div>
                 <strong>{skill.progress}%</strong>
               </div>
               <ProgressBar value={skill.progress} />
             </div>
           ))}
         </Panel>
+
         <Panel title="Learning Plan">
-          <div className="simple-row"><strong>Current focus</strong><span>React fundamentals</span></div>
-          <div className="simple-row"><strong>Next topic</strong><span>React components and props</span></div>
-          <div className="simple-row"><strong>Practice</strong><span>Build small projects regularly</span></div>
+          <div className="simple-row">
+            <strong>Current focus</strong>
+            <span>React fundamentals</span>
+          </div>
+          <div className="simple-row">
+            <strong>Next topic</strong>
+            <span>React components and props</span>
+          </div>
+          <div className="simple-row">
+            <strong>Practice</strong>
+            <span>Build small projects regularly</span>
+          </div>
         </Panel>
       </>
     );
   }
 
+  // ==============================
+  // PROJECTS
+  // ==============================
+
   function ProjectsPage() {
     return (
       <>
-        <PageHeader title="My Projects" description="Organize and monitor your project development." />
+        <PageHeader
+          title="My Projects"
+          description="Organize and monitor your project development."
+        />
+
         <Panel title="Project List">
           <input
             className="search-input"
@@ -329,94 +729,379 @@ function App() {
             value={projectSearch}
             onChange={(event) => setProjectSearch(event.target.value)}
           />
+
           <div className="project-grid">
             {filteredProjects.map((project) => (
               <div className="project-card" key={project.id}>
-                <div className="card-topline">
-                  <h4>{project.name}</h4>
-                  <span className={`status ${project.status === "Completed" ? "success" : "progress-status"}`}>{project.status}</span>
-                </div>
-                <p>{project.category}</p>
-                <ProgressBar value={project.progress} />
-                <small>{project.progress}% completed</small>
-                <label className="field-label" htmlFor={`project-${project.id}`}>Update status</label>
-                <select
-                  id={`project-${project.id}`}
-                  value={project.status}
-                  onChange={(event) => updateProjectStatus(project.id, event.target.value)}
-                >
-                  <option>Planning</option>
-                  <option>In Progress</option>
-                  <option>Completed</option>
-                </select>
+                {editingProjectId === project.id ? (
+                  <form className="form-grid" onSubmit={saveProjectEdit}>
+                    <label>
+                      Project name
+                      <input
+                        value={projectEditForm.name}
+                        onChange={(event) =>
+                          setProjectEditForm((previous) => ({
+                            ...previous,
+                            name: event.target.value,
+                          }))
+                        }
+                        required
+                      />
+                    </label>
+
+                    <label>
+                      Category
+                      <input
+                        value={projectEditForm.category}
+                        onChange={(event) =>
+                          setProjectEditForm((previous) => ({
+                            ...previous,
+                            category: event.target.value,
+                          }))
+                        }
+                        required
+                      />
+                    </label>
+
+                    <label>
+                      Status
+                      <select
+                        value={projectEditForm.status}
+                        onChange={(event) =>
+                          setProjectEditForm((previous) => ({
+                            ...previous,
+                            status: event.target.value,
+                          }))
+                        }
+                      >
+                        <option>Planning</option>
+                        <option>In Progress</option>
+                        <option>Completed</option>
+                      </select>
+                    </label>
+
+                    <label>
+                      Progress (%)
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        value={projectEditForm.progress}
+                        onChange={(event) =>
+                          setProjectEditForm((previous) => ({
+                            ...previous,
+                            progress: event.target.value,
+                          }))
+                        }
+                        required
+                      />
+                    </label>
+
+                    <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                      <button className="primary-button" type="submit">Save Changes</button>
+                      <button type="button" style={actionButtonStyle} onClick={() => setEditingProjectId(null)}>Cancel</button>
+                    </div>
+                  </form>
+                ) : (
+                  <>
+                    <div className="card-topline">
+                      <h4>{project.name}</h4>
+                      <span className={`status ${project.status === "Completed" ? "success" : "progress-status"}`}>
+                        {project.status}
+                      </span>
+                    </div>
+
+                    <p>{project.category}</p>
+                    <ProgressBar value={project.progress} />
+                    <small>{project.progress}% completed</small>
+
+                    <label className="field-label" htmlFor={`project-${project.id}`}>
+                      Update status
+                    </label>
+
+                    <select
+                      id={`project-${project.id}`}
+                      value={project.status}
+                      onChange={(event) => updateProjectStatus(project.id, event.target.value)}
+                    >
+                      <option>Planning</option>
+                      <option>In Progress</option>
+                      <option>Completed</option>
+                    </select>
+
+                    <div style={{ display: "flex", gap: "8px", marginTop: "14px", flexWrap: "wrap" }}>
+                      <button type="button" style={editButtonStyle} onClick={() => startProjectEdit(project)}>Edit</button>
+                      <button type="button" style={deleteButtonStyle} onClick={() => deleteProject(project.id)}>Delete</button>
+                    </div>
+                  </>
+                )}
               </div>
             ))}
-            {filteredProjects.length === 0 && <p className="muted">No matching projects found.</p>}
+
+            {filteredProjects.length === 0 && (
+              <p className="muted">No matching projects found.</p>
+            )}
           </div>
         </Panel>
       </>
     );
   }
+
+  // ==============================
+  // RESEARCH
+  // ==============================
 
   function ResearchPage() {
     return (
       <>
-        <PageHeader title="Research Activities" description="Record research topics and monitor research progress." />
+        <PageHeader
+          title="Research Activities"
+          description="Record research topics and monitor research progress."
+        />
+
         <Panel title="Add Research Activity">
           <form className="form-grid" onSubmit={addResearch}>
-            <label>Research title
-              <input value={researchTitle} onChange={(event) => setResearchTitle(event.target.value)} placeholder="Enter research title" required />
+            <label>
+              Research title
+              <input
+                value={researchTitle}
+                onChange={(event) => setResearchTitle(event.target.value)}
+                placeholder="Enter research title"
+                required
+              />
             </label>
-            <label>Research topic
-              <input value={researchTopic} onChange={(event) => setResearchTopic(event.target.value)} placeholder="Enter topic or field" required />
+
+            <label>
+              Research topic
+              <input
+                value={researchTopic}
+                onChange={(event) => setResearchTopic(event.target.value)}
+                placeholder="Enter topic or field"
+                required
+              />
             </label>
+
             <button className="primary-button" type="submit">+ Add Research</button>
           </form>
         </Panel>
+
         <Panel title="Research List">
           {research.map((item) => (
             <div className="list-card" key={item.id}>
-              <div><h4>{item.title}</h4><p>{item.topic} · {item.date}</p></div>
-              <span className="status progress-status">{item.status}</span>
+              {editingResearchId === item.id ? (
+                <form className="form-grid" style={{ width: "100%" }} onSubmit={saveResearchEdit}>
+                  <label>
+                    Research title
+                    <input
+                      value={researchEditForm.title}
+                      onChange={(event) =>
+                        setResearchEditForm((previous) => ({
+                          ...previous,
+                          title: event.target.value,
+                        }))
+                      }
+                      required
+                    />
+                  </label>
+
+                  <label>
+                    Topic
+                    <input
+                      value={researchEditForm.topic}
+                      onChange={(event) =>
+                        setResearchEditForm((previous) => ({
+                          ...previous,
+                          topic: event.target.value,
+                        }))
+                      }
+                      required
+                    />
+                  </label>
+
+                  <label>
+                    Status
+                    <select
+                      value={researchEditForm.status}
+                      onChange={(event) =>
+                        setResearchEditForm((previous) => ({
+                          ...previous,
+                          status: event.target.value,
+                        }))
+                      }
+                    >
+                      <option>Planning</option>
+                      <option>In Progress</option>
+                      <option>Completed</option>
+                    </select>
+                  </label>
+
+                  <label>
+                    Date
+                    <input
+                      type="date"
+                      value={researchEditForm.date}
+                      onChange={(event) =>
+                        setResearchEditForm((previous) => ({
+                          ...previous,
+                          date: event.target.value,
+                        }))
+                      }
+                    />
+                  </label>
+
+                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                    <button className="primary-button" type="submit">Save Changes</button>
+                    <button type="button" style={actionButtonStyle} onClick={() => setEditingResearchId(null)}>Cancel</button>
+                  </div>
+                </form>
+              ) : (
+                <>
+                  <div>
+                    <h4>{item.title}</h4>
+                    <p>{item.topic} · {item.date}</p>
+                  </div>
+
+                  <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+                    <span className="status progress-status">{item.status}</span>
+                    <button type="button" style={editButtonStyle} onClick={() => startResearchEdit(item)}>Edit</button>
+                    <button type="button" style={deleteButtonStyle} onClick={() => deleteResearch(item.id)}>Delete</button>
+                  </div>
+                </>
+              )}
             </div>
           ))}
-          {research.length === 0 && <p className="muted">No research activities added yet.</p>}
+
+          {research.length === 0 && (
+            <p className="muted">No research activities added yet.</p>
+          )}
         </Panel>
       </>
     );
   }
 
+  // ==============================
+  // ACHIEVEMENTS
+  // ==============================
+
   function AchievementsPage() {
     return (
       <>
-        <PageHeader title="Achievements" description="Save your milestones and celebrate your progress." />
+        <PageHeader
+          title="Achievements"
+          description="Save your milestones and celebrate your progress."
+        />
+
         <Panel title="Add Achievement">
           <form className="form-grid" onSubmit={addAchievement}>
-            <label>Achievement title
-              <input value={achievementTitle} onChange={(event) => setAchievementTitle(event.target.value)} placeholder="What did you achieve?" required />
+            <label>
+              Achievement title
+              <input
+                value={achievementTitle}
+                onChange={(event) => setAchievementTitle(event.target.value)}
+                placeholder="What did you achieve?"
+                required
+              />
             </label>
-            <label>Category
-              <select value={achievementCategory} onChange={(event) => setAchievementCategory(event.target.value)}>
-                <option>Learning</option><option>Project</option><option>Academic</option><option>Personal</option>
+
+            <label>
+              Category
+              <select
+                value={achievementCategory}
+                onChange={(event) => setAchievementCategory(event.target.value)}
+              >
+                <option>Learning</option>
+                <option>Project</option>
+                <option>Academic</option>
+                <option>Personal</option>
               </select>
             </label>
+
             <button className="primary-button" type="submit">+ Save Achievement</button>
           </form>
         </Panel>
+
         <Panel title="My Achievements">
           <div className="achievement-grid">
             {achievements.map((item) => (
               <article className="achievement-card" key={item.id}>
-                <span className="achievement-icon">🏆</span>
-                <h4>{item.title}</h4>
-                <p>{item.category} · {item.date}</p>
+                {editingAchievementId === item.id ? (
+                  <form className="form-grid" onSubmit={saveAchievementEdit}>
+                    <label>
+                      Achievement title
+                      <input
+                        value={achievementEditForm.title}
+                        onChange={(event) =>
+                          setAchievementEditForm((previous) => ({
+                            ...previous,
+                            title: event.target.value,
+                          }))
+                        }
+                        required
+                      />
+                    </label>
+
+                    <label>
+                      Category
+                      <select
+                        value={achievementEditForm.category}
+                        onChange={(event) =>
+                          setAchievementEditForm((previous) => ({
+                            ...previous,
+                            category: event.target.value,
+                          }))
+                        }
+                      >
+                        <option>Learning</option>
+                        <option>Project</option>
+                        <option>Academic</option>
+                        <option>Personal</option>
+                      </select>
+                    </label>
+
+                    <label>
+                      Date
+                      <input
+                        type="date"
+                        value={achievementEditForm.date}
+                        onChange={(event) =>
+                          setAchievementEditForm((previous) => ({
+                            ...previous,
+                            date: event.target.value,
+                          }))
+                        }
+                      />
+                    </label>
+
+                    <button className="primary-button" type="submit">Save Changes</button>
+                    <button type="button" style={actionButtonStyle} onClick={() => setEditingAchievementId(null)}>Cancel</button>
+                  </form>
+                ) : (
+                  <>
+                    <span className="achievement-icon">🏆</span>
+                    <h4>{item.title}</h4>
+                    <p>{item.category} · {item.date}</p>
+
+                    <div style={{ display: "flex", gap: "8px", marginTop: "12px", flexWrap: "wrap" }}>
+                      <button type="button" style={editButtonStyle} onClick={() => startAchievementEdit(item)}>Edit</button>
+                      <button type="button" style={deleteButtonStyle} onClick={() => deleteAchievement(item.id)}>Delete</button>
+                    </div>
+                  </>
+                )}
               </article>
             ))}
           </div>
+
+          {achievements.length === 0 && (
+            <p className="muted">No achievements added yet.</p>
+          )}
         </Panel>
       </>
     );
   }
+
+  // ==============================
+  // TIMELINE
+  // ==============================
 
   function TimelinePage() {
     const events = [
@@ -425,15 +1110,23 @@ function App() {
       ["November 2026", "Worked on dashboard and project modules"],
       ["November 2026", "Continuing research and progress tracking"],
     ];
+
     return (
       <>
-        <PageHeader title="My Timeline" description="A chronological view of your learning journey." />
+        <PageHeader
+          title="My Timeline"
+          description="A chronological view of your learning journey."
+        />
+
         <Panel title="Learning Journey">
           <div className="timeline">
             {events.map(([date, title], index) => (
               <div className="timeline-event" key={`${date}-${index}`}>
                 <span className="timeline-dot" />
-                <div><small>{date}</small><h4>{title}</h4></div>
+                <div>
+                  <small>{date}</small>
+                  <h4>{title}</h4>
+                </div>
               </div>
             ))}
           </div>
@@ -442,33 +1135,55 @@ function App() {
     );
   }
 
+  // ==============================
+  // REPORTS
+  // ==============================
+
   function ReportsPage() {
-    const researchCount = research.length;
     return (
       <>
-        <PageHeader title="Reports & Analytics" description="Review a summary of your current development." />
+        <PageHeader
+          title="Reports & Analytics"
+          description="Review a summary of your current development."
+        />
+
         <div className="stats-grid">
           <StatCard label="CGPA" value="3.48" note="Sample academic record" />
           <StatCard label="Projects Completed" value={completedProjects} note={`Out of ${projects.length} projects`} />
-          <StatCard label="Research Activities" value={researchCount} note="Recorded activities" />
+          <StatCard label="Research Activities" value={research.length} note="Recorded activities" />
           <StatCard label="Goals Completed" value={`${completedGoals}/${goals.length}`} note="Current goal progress" />
         </div>
+
         <Panel title="Skills Report">
           {skills.map((skill) => (
             <div className="progress-item" key={skill.id}>
-              <div className="progress-heading"><span>{skill.name}</span><strong>{skill.progress}%</strong></div>
+              <div className="progress-heading">
+                <span>{skill.name}</span>
+                <strong>{skill.progress}%</strong>
+              </div>
               <ProgressBar value={skill.progress} />
             </div>
           ))}
         </Panel>
+
         <Panel title="Project Summary">
-          <p className="report-text">{completedProjects} of {projects.length} projects are marked as completed.</p>
-          <p className="report-text">{researchCount} research activities are currently recorded.</p>
-          <p className="report-text">{completedGoals} of {goals.length} learning goals are completed.</p>
+          <p className="report-text">
+            {completedProjects} of {projects.length} projects are marked as completed.
+          </p>
+          <p className="report-text">
+            {research.length} research activities are currently recorded.
+          </p>
+          <p className="report-text">
+            {completedGoals} of {goals.length} learning goals are completed.
+          </p>
         </Panel>
       </>
     );
   }
+
+  // ==============================
+  // HEALTH CHECK
+  // ==============================
 
   function HealthCheckPage() {
     const checks = [
@@ -478,112 +1193,238 @@ function App() {
       "I took enough breaks and rested.",
       "I reviewed my weekly goals.",
     ];
-    const checkedCount = checks.filter((item) => healthChecks.includes(item)).length;
+
+    const checkedCount = checks.filter((item) =>
+      healthChecks.includes(item)
+    ).length;
+
     return (
       <>
-        <PageHeader title="Health Check & Alerts" description="Reflect on your study habits and weekly wellbeing." />
+        <PageHeader
+          title="Health Check & Alerts"
+          description="Reflect on your study habits and weekly wellbeing."
+        />
+
         <div className="stats-grid three-stats">
           <StatCard label="Completed Checks" value={`${checkedCount}/${checks.length}`} note="This week's self-check" />
           <StatCard label="Study Routine" value={checkedCount >= 3 ? "Good" : "Review"} note="Based on your checklist" />
           <StatCard label="Reminder" value="Weekly" note="Review your habits regularly" />
         </div>
+
         <Panel title="Weekly Self Assessment">
           {checks.map((item) => (
             <label className="check-item" key={item}>
-              <input type="checkbox" checked={healthChecks.includes(item)} onChange={() => toggleHealth(item)} />
+              <input
+                type="checkbox"
+                checked={healthChecks.includes(item)}
+                onChange={() => toggleHealth(item)}
+              />
               <span>{item}</span>
             </label>
           ))}
+
           <div className="alert-note">
-            <strong>Reminder:</strong> Balance study, project work, breaks and rest. This checklist is a personal reflection tool, not a medical assessment.
+            <strong>Reminder:</strong> Balance study, project work, breaks and rest.
+            This checklist is a personal reflection tool, not a medical assessment.
           </div>
         </Panel>
       </>
     );
   }
+
+  // ==============================
+  // NEXT STEPS
+  // ==============================
 
   function NextStepsPage() {
     return (
       <>
-        <PageHeader title="Next Steps" description="Set priorities and track your upcoming goals." />
+        <PageHeader
+          title="Next Steps"
+          description="Set priorities and track your upcoming goals."
+        />
+
         <Panel title="Add a New Goal">
           <form className="form-grid" onSubmit={addGoal}>
-            <label>Goal description
-              <input value={goalTitle} onChange={(event) => setGoalTitle(event.target.value)} placeholder="Enter your next goal" required />
+            <label>
+              Goal description
+              <input
+                value={goalTitle}
+                onChange={(event) => setGoalTitle(event.target.value)}
+                placeholder="Enter your next goal"
+                required
+              />
             </label>
             <button className="primary-button" type="submit">+ Add Goal</button>
           </form>
         </Panel>
+
         <Panel title="My Goals">
           {goals.map((goal) => (
             <label className={`check-item ${goal.done ? "checked-goal" : ""}`} key={goal.id}>
-              <input type="checkbox" checked={goal.done} onChange={() => toggleGoal(goal.id)} />
+              <input
+                type="checkbox"
+                checked={goal.done}
+                onChange={() => toggleGoal(goal.id)}
+              />
               <span>{goal.title}</span>
               <small>{goal.done ? "Completed" : "Pending"}</small>
             </label>
           ))}
-          <div className="goal-summary">{completedGoals} of {goals.length} goals completed</div>
+
+          <div className="goal-summary">
+            {completedGoals} of {goals.length} goals completed
+          </div>
         </Panel>
       </>
     );
   }
 
+  // ==============================
+  // AI ASSISTANT
+  // ==============================
+
   function AIAssistantPage() {
     return (
       <>
-        <PageHeader title="AI Assistant" description="A preview of your personal learning assistant." />
+        <PageHeader
+          title="AI Assistant"
+          description="A preview of your personal learning assistant."
+        />
+
         <Panel title="Ask Your Learning Assistant">
           <div className="assistant-intro">
             <span className="assistant-icon">✦</span>
-            <div><h4>Hello! How can I help?</h4><p>Ask about study planning, skills or project organization.</p></div>
+            <div>
+              <h4>Hello! How can I help?</h4>
+              <p>Ask about study planning, skills or project organization.</p>
+            </div>
           </div>
+
           <form className="assistant-form" onSubmit={sendAssistantQuestion}>
-            <input value={assistantQuestion} onChange={(event) => setAssistantQuestion(event.target.value)} placeholder="Ask a question..." />
+            <input
+              value={assistantQuestion}
+              onChange={(event) => setAssistantQuestion(event.target.value)}
+              placeholder="Ask a question..."
+            />
             <button className="primary-button" type="submit">Send</button>
           </form>
-          {assistantMessage && <div className="assistant-response">{assistantMessage}</div>}
-          <p className="muted small-note">AI responses are not connected yet. This is the frontend UI preview only.</p>
+
+          {assistantMessage && (
+            <div className="assistant-response">{assistantMessage}</div>
+          )}
+
+          <p className="muted small-note">
+            AI responses are not connected yet. This is the frontend UI preview only.
+          </p>
         </Panel>
+
         <Panel title="Suggested Questions">
-          {["How can I improve my React skills?", "Help me plan my weekly study routine.", "How should I organize my DBMS project?"].map((question) => (
-            <button className="suggestion-button" key={question} onClick={() => setAssistantQuestion(question)}>{question}</button>
+          {[
+            "How can I improve my React skills?",
+            "Help me plan my weekly study routine.",
+            "How should I organize my DBMS project?",
+          ].map((question) => (
+            <button
+              className="suggestion-button"
+              type="button"
+              key={question}
+              onClick={() => setAssistantQuestion(question)}
+            >
+              {question}
+            </button>
           ))}
         </Panel>
       </>
     );
   }
 
+  // ==============================
+  // SETTINGS
+  // ==============================
+
   function SettingsPage() {
     return (
       <>
-        <PageHeader title="Settings" description="Manage your profile and preferences." />
+        <PageHeader
+          title="Settings"
+          description="Manage your profile and preferences."
+        />
+
         <Panel title="Profile Information">
-          <div className="simple-row"><strong>Name</strong><span>Sneha</span></div>
-          <div className="simple-row"><strong>Project</strong><span>MyGrowthDiary</span></div>
-          <div className="simple-row"><strong>Role</strong><span>Frontend & UI/UX</span></div>
-          <div className="simple-row"><strong>Account settings</strong><span>Demo preview</span></div>
+          <div className="simple-row">
+            <strong>Name</strong>
+            <span>Sneha</span>
+          </div>
+          <div className="simple-row">
+            <strong>Project</strong>
+            <span>MyGrowthDiary</span>
+          </div>
+          <div className="simple-row">
+            <strong>Role</strong>
+            <span>Frontend & UI/UX</span>
+          </div>
+          <div className="simple-row">
+            <strong>Account settings</strong>
+            <span>Demo preview</span>
+          </div>
         </Panel>
       </>
     );
   }
 
+  // ==============================
+  // PAGE NAVIGATION
+  // IMPORTANT: Call page functions directly.
+  // Do NOT use <ProjectsPage /> etc.
+  // ==============================
+
   function renderPage() {
     switch (activePage) {
-      case "Dashboard": return <DashboardPage />;
-      case "Academic": return <AcademicPage />;
-      case "Skills & Learning": return <SkillsPage />;
-      case "Projects": return <ProjectsPage />;
-      case "Research": return <ResearchPage />;
-      case "Achievements": return <AchievementsPage />;
-      case "Timeline": return <TimelinePage />;
-      case "Reports": return <ReportsPage />;
-      case "Health Check": return <HealthCheckPage />;
-      case "Next Steps": return <NextStepsPage />;
-      case "AI Assistant": return <AIAssistantPage />;
-      case "Settings": return <SettingsPage />;
-      default: return <DashboardPage />;
+      case "Dashboard":
+        return DashboardPage();
+
+      case "Academic":
+        return AcademicPage();
+
+      case "Skills & Learning":
+        return SkillsPage();
+
+      case "Projects":
+        return ProjectsPage();
+
+      case "Research":
+        return ResearchPage();
+
+      case "Achievements":
+        return AchievementsPage();
+
+      case "Timeline":
+        return TimelinePage();
+
+      case "Reports":
+        return ReportsPage();
+
+      case "Health Check":
+        return HealthCheckPage();
+
+      case "Next Steps":
+        return NextStepsPage();
+
+      case "AI Assistant":
+        return AIAssistantPage();
+
+      case "Settings":
+        return SettingsPage();
+
+      default:
+        return DashboardPage();
     }
   }
+
+  // ==============================
+  // MAIN LAYOUT
+  // ==============================
 
   return (
     <div className="app-layout">
@@ -614,13 +1455,20 @@ function App() {
           >
             ⚙️ Settings
           </button>
-          <button type="button" className="nav-item" onClick={() => setActivePage("Dashboard")}>
+
+          <button
+            type="button"
+            className="nav-item"
+            onClick={() => setActivePage("Dashboard")}
+          >
             ↪ Back to Dashboard
           </button>
         </div>
       </aside>
 
-      <main className="main-content">{renderPage()}</main>
+      <main className="main-content">
+        {renderPage()}
+      </main>
     </div>
   );
 }
