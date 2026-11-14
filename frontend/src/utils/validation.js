@@ -1,15 +1,19 @@
+
 export function validateRequired(value, fieldName) {
   if (!String(value ?? "").trim()) {
     return `${fieldName} is required`;
   }
+
   return "";
 }
 
 export function validateEmail(email) {
   const pattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
   if (!pattern.test(email)) {
     return "Please enter a valid email address";
   }
+
   return "";
 }
 

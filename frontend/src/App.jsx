@@ -1,11 +1,70 @@
 
 import { useEffect, useMemo, useState } from "react";
 import "./App.css";
-import { EmptyState } from "./components/ApiFeedback";
+
+import {
+  EmptyState,
+  Loading,
+  ErrorMessage,
+} from "./components/ApiFeedback";
+
+import { useApi } from "./hooks/useApi";
+import { api } from "./services/api";
+
 import {
   validateRequired,
   validateProgress,
 } from "./utils/validation";
+
+// ==============================
+// BACKEND STATUS COMPONENT
+// ==============================
+
+function BackendStatus() {
+  const { data, loading, error, execute } = useApi();
+
+  async function checkConnection() {
+    await execute(api.health);
+  }
+
+  return (
+    <section className="panel">
+      <h3>Backend Connection</h3>
+
+      <p>
+        Check whether the MyGrowthDiary backend server is reachable.
+      </p>
+
+      <button
+        type="button"
+        className="primary-button"
+        onClick={checkConnection}
+        disabled={loading}
+      >
+        {loading ? "Checking..." : "Check Backend Connection"}
+      </button>
+
+      {loading && (
+        <Loading message="Connecting to backend..." />
+      )}
+
+      {error && (
+        <ErrorMessage
+          message={error}
+          onRetry={checkConnection}
+        />
+      )}
+
+      {!loading && !error && data && (
+        <div className="alert-note">
+          <strong>Backend connection successful!</strong>
+          <p>Server response:</p>
+          <pre>{JSON.stringify(data, null, 2)}</pre>
+        </div>
+      )}
+    </section>
+  );
+}
 
 // ==============================
 // LOCAL STORAGE
@@ -586,6 +645,8 @@ function App() {
           title="Welcome Back! 👋"
           description="Track your progress and keep growing every day."
         />
+
+        <BackendStatus />
 
         <div className="stats-grid">
           <StatCard label="Academic CGPA" value="3.48" note="Current CGPA" />

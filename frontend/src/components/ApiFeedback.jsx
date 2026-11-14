@@ -11,9 +11,14 @@ export function Loading({ message = "Loading..." }) {
 export function ErrorMessage({ message, onRetry }) {
   return (
     <div className="api-error">
-      <p>⚠️ {message || "Something went wrong."}</p>
+      <p>Warning: {message || "Something went wrong."}</p>
+
       {onRetry && (
-        <button onClick={onRetry} className="primary-button">
+        <button
+          onClick={onRetry}
+          className="primary-button"
+          type="button"
+        >
           Try Again
         </button>
       )}
@@ -27,7 +32,7 @@ export function EmptyState({
 }) {
   return (
     <div className="empty-state">
-      <span>📂</span>
+      <span className="empty-state-icon">No data</span>
       <h3>{title}</h3>
       <p>{message}</p>
     </div>

@@ -22,11 +22,11 @@ export function useApi() {
     }
   }, []);
 
-  return {
-    data,
-    loading,
-    error,
-    execute,
-    setData,
-  };
+  const reset = useCallback(() => {
+    setData(null);
+    setError("");
+    setLoading(false);
+  }, []);
+
+  return { data, loading, error, execute, reset, setData };
 }

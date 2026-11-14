@@ -1,79 +1,96 @@
 
 const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
+  import.meta.env.VITE_API_BASE_URL ||
+  "http://localhost:5000/api";
 
-// Common API request handler
 async function request(endpoint, options = {}) {
-  try {
-    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-      headers: {
-        "Content-Type": "application/json",
-        ...options.headers,
-      },
-      ...options,
-    });
-
-    const data = await response.json().catch(() => null);
-
-    if (!response.ok) {
-      throw new Error(
-        data?.error?.message || "Something went wrong"
-      );
-    }
-
-    return data;
-  } catch (error) {
-    console.error("API Error:", error.message);
-    throw error;
-  }
-}
-
-// GET request
-export function apiGet(endpoint) {
-  return request(endpoint);
-}
-
-// POST request
-export function apiPost(endpoint, body) {
-  return request(endpoint, {
-    method: "POST",
-    body: JSON.stringify(body),
+  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
   });
+
+  const data = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    throw new Error(
+      data?.error?.message ||
+      data?.message ||
+      `Request failed: ${response.status}`
+    );
+  }
+
+  return data;
 }
 
-// API services based on API_CONTRACT.md
 export const api = {
-  health: () => apiGet("/health"),
+  health: () => request("/health"),
 
-  dashboard: () => apiGet("/dashboard"),
+  register: (userData) =>
+    request("/auth/register", {
+      method: "POST",
+      body: JSON.stringify(userData),
+    }),
 
-  register: (data) => apiPost("/auth/register", data),
+  login: (credentials) =>
+    request("/auth/login", {
+      method: "POST",
+      body: JSON.stringify(credentials),
+    }),
 
-  login: (data) => apiPost("/auth/login", data),
+  getDashboard: () => request("/dashboard"),
 
-  academicRecords: () => apiGet("/academic-records"),
-  addAcademicRecord: (data) =>
-    apiPost("/academic-records", data),
+  getAcademicRecords: () => request("/academic-records"),
 
-  skills: () => apiGet("/skills"),
-  addSkill: (data) => apiPost("/skills", data),
+  createAcademicRecord: (record) =>
+    request("/academic-records", {
+      method: "POST",
+      body: JSON.stringify(record),
+    }),
 
-  projects: () => apiGet("/projects"),
-  addProject: (data) => apiPost("/projects", data),
+  getSkills: () => request("/skills"),
 
-  research: () => apiGet("/research"),
-  addResearch: (data) => apiPost("/research", data),
+  createSkill: (skill) =>
+    request("/skills", {
+      method: "POST",
+      body: JSON.stringify(skill),
+    }),
 
-  achievements: () => apiGet("/achievements"),
-  addAchievement: (data) =>
-    apiPost("/achievements", data),
+  getProjects: () => request("/projects"),
 
-  healthCheck: () => apiGet("/health-check"),
+  createProject: (project) =>
+    request("/projects", {
+      method: "POST",
+      body: JSON.stringify(project),
+    }),
 
-  reports: () => apiGet("/reports/summary"),
+  getResearch: () => request("/research"),
 
-  nextSteps: () => apiGet("/next-steps"),
+  createResearch: (research) =>
+    request("/research", {
+      method: "POST",
+      body: JSON.stringify(research),
+    }),
 
-  assistantMessage: (data) =>
-    apiPost("/assistant/message", data),
+  getAchievements: () => request("/achievements"),
+
+  createAchievement: (achievement) =>
+    request("/achievements", {
+      method: "POST",
+      body: JSON.stringify(achievement),
+    }),
+
+  getHealthCheck: () => request("/health-check"),
+
+  getReports: () => request("/reports/summary"),
+
+  getNextSteps: () => request("/next-steps"),
+
+  sendAssistantMessage: (message) =>
+    request("/assistant/message", {
+      method: "POST",
+      body: JSON.stringify({ message }),
+    }),
 };
