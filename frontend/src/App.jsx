@@ -1,6 +1,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import "./App.css";
+import { EmptyState } from "./components/ApiFeedback";
+import {
+  validateRequired,
+  validateProgress,
+} from "./utils/validation";
 
 // ==============================
 // LOCAL STORAGE
@@ -8,10 +13,10 @@ import "./App.css";
 
 function loadData(key, initialData) {
   try {
-    const savedData = localStorage.getItem(key);
-    return savedData ? JSON.parse(savedData) : initialData;
+    const saved = localStorage.getItem(key);
+    return saved ? JSON.parse(saved) : initialData;
   } catch (error) {
-    console.error("Error loading data:", error);
+    console.error("Loading error:", error);
     return initialData;
   }
 }
@@ -20,7 +25,7 @@ function saveData(key, data) {
   try {
     localStorage.setItem(key, JSON.stringify(data));
   } catch (error) {
-    console.error("Error saving data:", error);
+    console.error("Saving error:", error);
   }
 }
 
@@ -75,15 +80,16 @@ const navItems = [
 
 // ==============================
 // REUSABLE COMPONENTS
-// IMPORTANT: Keep these OUTSIDE App
 // ==============================
 
 function ProgressBar({ value }) {
+  const safeValue = Math.min(100, Math.max(0, Number(value) || 0));
+
   return (
     <div className="progress-track">
       <div
         className="progress-fill"
-        style={{ width: `${value}%` }}
+        style={{ width: `${safeValue}%` }}
       />
     </div>
   );
@@ -209,7 +215,9 @@ function App() {
     date: "",
   });
 
-  // SAVE DATA AUTOMATICALLY
+  // ==============================
+  // SAVE DATA
+  // ==============================
 
   useEffect(() => {
     saveData("mgd_projects", projects);
@@ -231,7 +239,9 @@ function App() {
     saveData("mgd_healthChecks", healthChecks);
   }, [healthChecks]);
 
+  // ==============================
   // CALCULATIONS
+  // ==============================
 
   const completedGoals = goals.filter((goal) => goal.done).length;
 
@@ -254,7 +264,13 @@ function App() {
   function addResearch(event) {
     event.preventDefault();
 
-    if (!researchTitle.trim() || !researchTopic.trim()) return;
+    const titleError = validateRequired(researchTitle, "Research title");
+    const topicError = validateRequired(researchTopic, "Research topic");
+
+    if (titleError || topicError) {
+      alert(titleError || topicError);
+      return;
+    }
 
     setResearch((previous) => [
       ...previous,
@@ -274,7 +290,15 @@ function App() {
   function addAchievement(event) {
     event.preventDefault();
 
-    if (!achievementTitle.trim()) return;
+    const error = validateRequired(
+      achievementTitle,
+      "Achievement title"
+    );
+
+    if (error) {
+      alert(error);
+      return;
+    }
 
     setAchievements((previous) => [
       ...previous,
@@ -292,7 +316,12 @@ function App() {
   function addGoal(event) {
     event.preventDefault();
 
-    if (!goalTitle.trim()) return;
+    const error = validateRequired(goalTitle, "Goal title");
+
+    if (error) {
+      alert(error);
+      return;
+    }
 
     setGoals((previous) => [
       ...previous,
@@ -358,15 +387,24 @@ function App() {
   function saveProjectEdit(event) {
     event.preventDefault();
 
-    if (!projectEditForm.name.trim() || !projectEditForm.category.trim()) {
-      alert("Please fill in the project name and category.");
+    const nameError = validateRequired(
+      projectEditForm.name,
+      "Project name"
+    );
+
+    const categoryError = validateRequired(
+      projectEditForm.category,
+      "Project category"
+    );
+
+    const progressError = validateProgress(projectEditForm.progress);
+
+    if (nameError || categoryError || progressError) {
+      alert(nameError || categoryError || progressError);
       return;
     }
 
-    const progress = Math.min(
-      100,
-      Math.max(0, Number(projectEditForm.progress) || 0)
-    );
+    const progress = Number(projectEditForm.progress);
 
     setProjects((previous) =>
       previous.map((project) =>
@@ -416,8 +454,18 @@ function App() {
   function saveResearchEdit(event) {
     event.preventDefault();
 
-    if (!researchEditForm.title.trim() || !researchEditForm.topic.trim()) {
-      alert("Please fill in the research title and topic.");
+    const titleError = validateRequired(
+      researchEditForm.title,
+      "Research title"
+    );
+
+    const topicError = validateRequired(
+      researchEditForm.topic,
+      "Research topic"
+    );
+
+    if (titleError || topicError) {
+      alert(titleError || topicError);
       return;
     }
 
@@ -466,8 +514,13 @@ function App() {
   function saveAchievementEdit(event) {
     event.preventDefault();
 
-    if (!achievementEditForm.title.trim()) {
-      alert("Please enter an achievement title.");
+    const error = validateRequired(
+      achievementEditForm.title,
+      "Achievement title"
+    );
+
+    if (error) {
+      alert(error);
       return;
     }
 
@@ -505,7 +558,15 @@ function App() {
   function sendAssistantQuestion(event) {
     event.preventDefault();
 
-    if (!assistantQuestion.trim()) return;
+    const error = validateRequired(
+      assistantQuestion,
+      "Your question"
+    );
+
+    if (error) {
+      alert(error);
+      return;
+    }
 
     setAssistantMessage(
       "This is a UI preview. Connect an AI API in a future integration step to receive real AI-generated answers."
@@ -547,48 +608,45 @@ function App() {
           </Panel>
 
           <Panel title="Recent Activities">
-            <div className="activity-item">
-              <span className="activity-dot" />
-              <div>
-                <strong>MyGrowthDiary project</strong>
-                <p>Frontend development in progress</p>
+            {[
+              ["MyGrowthDiary project", "Frontend development in progress"],
+              ["React learning", "Improving frontend skills"],
+              ["Academic tracking", "Monitoring semester progress"],
+            ].map(([title, description]) => (
+              <div className="activity-item" key={title}>
+                <span className="activity-dot" />
+                <div>
+                  <strong>{title}</strong>
+                  <p>{description}</p>
+                </div>
               </div>
-            </div>
-
-            <div className="activity-item">
-              <span className="activity-dot" />
-              <div>
-                <strong>React learning</strong>
-                <p>Improving frontend skills</p>
-              </div>
-            </div>
-
-            <div className="activity-item">
-              <span className="activity-dot" />
-              <div>
-                <strong>Academic tracking</strong>
-                <p>Monitoring semester progress</p>
-              </div>
-            </div>
+            ))}
           </Panel>
         </div>
 
         <Panel title="Project Overview">
-          <div className="project-grid">
-            {projects.map((project) => (
-              <div className="project-card" key={project.id}>
-                <div className="card-topline">
-                  <h4>{project.name}</h4>
-                  <span className={`status ${project.status === "Completed" ? "success" : "progress-status"}`}>
-                    {project.status}
-                  </span>
+          {projects.length === 0 ? (
+            <EmptyState
+              title="No projects yet"
+              message="Your projects will appear here."
+            />
+          ) : (
+            <div className="project-grid">
+              {projects.map((project) => (
+                <div className="project-card" key={project.id}>
+                  <div className="card-topline">
+                    <h4>{project.name}</h4>
+                    <span className={`status ${project.status === "Completed" ? "success" : "progress-status"}`}>
+                      {project.status}
+                    </span>
+                  </div>
+                  <p>{project.category}</p>
+                  <ProgressBar value={project.progress} />
+                  <small>{project.progress}% completed</small>
                 </div>
-                <p>{project.category}</p>
-                <ProgressBar value={project.progress} />
-                <small>{project.progress}% completed</small>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </Panel>
       </>
     );
@@ -624,30 +682,23 @@ function App() {
                 </tr>
               </thead>
               <tbody>
-                <tr>
-                  <td>Semester 1</td>
-                  <td>5</td>
-                  <td>3.50</td>
-                  <td><span className="status success">Completed</span></td>
-                </tr>
-                <tr>
-                  <td>Semester 2</td>
-                  <td>5</td>
-                  <td>3.45</td>
-                  <td><span className="status success">Completed</span></td>
-                </tr>
-                <tr>
-                  <td>Semester 3</td>
-                  <td>5</td>
-                  <td>3.48</td>
-                  <td><span className="status success">Completed</span></td>
-                </tr>
-                <tr>
-                  <td>Semester 4</td>
-                  <td>5</td>
-                  <td>--</td>
-                  <td><span className="status progress-status">Ongoing</span></td>
-                </tr>
+                {[
+                  ["Semester 1", "5", "3.50", "Completed"],
+                  ["Semester 2", "5", "3.45", "Completed"],
+                  ["Semester 3", "5", "3.48", "Completed"],
+                  ["Semester 4", "5", "--", "Ongoing"],
+                ].map(([semester, courses, cgpa, status]) => (
+                  <tr key={semester}>
+                    <td>{semester}</td>
+                    <td>{courses}</td>
+                    <td>{cgpa}</td>
+                    <td>
+                      <span className={`status ${status === "Completed" ? "success" : "progress-status"}`}>
+                        {status}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
@@ -730,118 +781,143 @@ function App() {
             onChange={(event) => setProjectSearch(event.target.value)}
           />
 
-          <div className="project-grid">
-            {filteredProjects.map((project) => (
-              <div className="project-card" key={project.id}>
-                {editingProjectId === project.id ? (
-                  <form className="form-grid" onSubmit={saveProjectEdit}>
-                    <label>
-                      Project name
-                      <input
-                        value={projectEditForm.name}
-                        onChange={(event) =>
-                          setProjectEditForm((previous) => ({
-                            ...previous,
-                            name: event.target.value,
-                          }))
-                        }
-                        required
-                      />
-                    </label>
+          {filteredProjects.length === 0 ? (
+            <EmptyState
+              title="No projects found"
+              message="Try another search or add a project."
+            />
+          ) : (
+            <div className="project-grid">
+              {filteredProjects.map((project) => (
+                <div className="project-card" key={project.id}>
+                  {editingProjectId === project.id ? (
+                    <form className="form-grid" onSubmit={saveProjectEdit}>
+                      <label>
+                        Project name
+                        <input
+                          value={projectEditForm.name}
+                          onChange={(event) =>
+                            setProjectEditForm((previous) => ({
+                              ...previous,
+                              name: event.target.value,
+                            }))
+                          }
+                          required
+                        />
+                      </label>
 
-                    <label>
-                      Category
-                      <input
-                        value={projectEditForm.category}
-                        onChange={(event) =>
-                          setProjectEditForm((previous) => ({
-                            ...previous,
-                            category: event.target.value,
-                          }))
-                        }
-                        required
-                      />
-                    </label>
+                      <label>
+                        Category
+                        <input
+                          value={projectEditForm.category}
+                          onChange={(event) =>
+                            setProjectEditForm((previous) => ({
+                              ...previous,
+                              category: event.target.value,
+                            }))
+                          }
+                          required
+                        />
+                      </label>
 
-                    <label>
-                      Status
+                      <label>
+                        Status
+                        <select
+                          value={projectEditForm.status}
+                          onChange={(event) =>
+                            setProjectEditForm((previous) => ({
+                              ...previous,
+                              status: event.target.value,
+                            }))
+                          }
+                        >
+                          <option>Planning</option>
+                          <option>In Progress</option>
+                          <option>Completed</option>
+                        </select>
+                      </label>
+
+                      <label>
+                        Progress (%)
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          value={projectEditForm.progress}
+                          onChange={(event) =>
+                            setProjectEditForm((previous) => ({
+                              ...previous,
+                              progress: event.target.value,
+                            }))
+                          }
+                          required
+                        />
+                      </label>
+
+                      <div className="form-actions">
+                        <button className="primary-button" type="submit">
+                          Save Changes
+                        </button>
+                        <button
+                          type="button"
+                          style={actionButtonStyle}
+                          onClick={() => setEditingProjectId(null)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <>
+                      <div className="card-topline">
+                        <h4>{project.name}</h4>
+                        <span className={`status ${project.status === "Completed" ? "success" : "progress-status"}`}>
+                          {project.status}
+                        </span>
+                      </div>
+
+                      <p>{project.category}</p>
+                      <ProgressBar value={project.progress} />
+                      <small>{project.progress}% completed</small>
+
+                      <label className="field-label" htmlFor={`project-${project.id}`}>
+                        Update status
+                      </label>
+
                       <select
-                        value={projectEditForm.status}
+                        id={`project-${project.id}`}
+                        value={project.status}
                         onChange={(event) =>
-                          setProjectEditForm((previous) => ({
-                            ...previous,
-                            status: event.target.value,
-                          }))
+                          updateProjectStatus(project.id, event.target.value)
                         }
                       >
                         <option>Planning</option>
                         <option>In Progress</option>
                         <option>Completed</option>
                       </select>
-                    </label>
 
-                    <label>
-                      Progress (%)
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        value={projectEditForm.progress}
-                        onChange={(event) =>
-                          setProjectEditForm((previous) => ({
-                            ...previous,
-                            progress: event.target.value,
-                          }))
-                        }
-                        required
-                      />
-                    </label>
-
-                    <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                      <button className="primary-button" type="submit">Save Changes</button>
-                      <button type="button" style={actionButtonStyle} onClick={() => setEditingProjectId(null)}>Cancel</button>
-                    </div>
-                  </form>
-                ) : (
-                  <>
-                    <div className="card-topline">
-                      <h4>{project.name}</h4>
-                      <span className={`status ${project.status === "Completed" ? "success" : "progress-status"}`}>
-                        {project.status}
-                      </span>
-                    </div>
-
-                    <p>{project.category}</p>
-                    <ProgressBar value={project.progress} />
-                    <small>{project.progress}% completed</small>
-
-                    <label className="field-label" htmlFor={`project-${project.id}`}>
-                      Update status
-                    </label>
-
-                    <select
-                      id={`project-${project.id}`}
-                      value={project.status}
-                      onChange={(event) => updateProjectStatus(project.id, event.target.value)}
-                    >
-                      <option>Planning</option>
-                      <option>In Progress</option>
-                      <option>Completed</option>
-                    </select>
-
-                    <div style={{ display: "flex", gap: "8px", marginTop: "14px", flexWrap: "wrap" }}>
-                      <button type="button" style={editButtonStyle} onClick={() => startProjectEdit(project)}>Edit</button>
-                      <button type="button" style={deleteButtonStyle} onClick={() => deleteProject(project.id)}>Delete</button>
-                    </div>
-                  </>
-                )}
-              </div>
-            ))}
-
-            {filteredProjects.length === 0 && (
-              <p className="muted">No matching projects found.</p>
-            )}
-          </div>
+                      <div className="card-actions">
+                        <button
+                          type="button"
+                          style={editButtonStyle}
+                          onClick={() => startProjectEdit(project)}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          style={deleteButtonStyle}
+                          onClick={() => deleteProject(project.id)}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </Panel>
       </>
     );
@@ -881,98 +957,129 @@ function App() {
               />
             </label>
 
-            <button className="primary-button" type="submit">+ Add Research</button>
+            <button className="primary-button" type="submit">
+              + Add Research
+            </button>
           </form>
         </Panel>
 
         <Panel title="Research List">
-          {research.map((item) => (
-            <div className="list-card" key={item.id}>
-              {editingResearchId === item.id ? (
-                <form className="form-grid" style={{ width: "100%" }} onSubmit={saveResearchEdit}>
-                  <label>
-                    Research title
-                    <input
-                      value={researchEditForm.title}
-                      onChange={(event) =>
-                        setResearchEditForm((previous) => ({
-                          ...previous,
-                          title: event.target.value,
-                        }))
-                      }
-                      required
-                    />
-                  </label>
+          {research.length === 0 ? (
+            <EmptyState
+              title="No research activities"
+              message="Add your first research activity."
+            />
+          ) : (
+            research.map((item) => (
+              <div className="list-card" key={item.id}>
+                {editingResearchId === item.id ? (
+                  <form
+                    className="form-grid"
+                    style={{ width: "100%" }}
+                    onSubmit={saveResearchEdit}
+                  >
+                    <label>
+                      Research title
+                      <input
+                        value={researchEditForm.title}
+                        onChange={(event) =>
+                          setResearchEditForm((previous) => ({
+                            ...previous,
+                            title: event.target.value,
+                          }))
+                        }
+                        required
+                      />
+                    </label>
 
-                  <label>
-                    Topic
-                    <input
-                      value={researchEditForm.topic}
-                      onChange={(event) =>
-                        setResearchEditForm((previous) => ({
-                          ...previous,
-                          topic: event.target.value,
-                        }))
-                      }
-                      required
-                    />
-                  </label>
+                    <label>
+                      Topic
+                      <input
+                        value={researchEditForm.topic}
+                        onChange={(event) =>
+                          setResearchEditForm((previous) => ({
+                            ...previous,
+                            topic: event.target.value,
+                          }))
+                        }
+                        required
+                      />
+                    </label>
 
-                  <label>
-                    Status
-                    <select
-                      value={researchEditForm.status}
-                      onChange={(event) =>
-                        setResearchEditForm((previous) => ({
-                          ...previous,
-                          status: event.target.value,
-                        }))
-                      }
-                    >
-                      <option>Planning</option>
-                      <option>In Progress</option>
-                      <option>Completed</option>
-                    </select>
-                  </label>
+                    <label>
+                      Status
+                      <select
+                        value={researchEditForm.status}
+                        onChange={(event) =>
+                          setResearchEditForm((previous) => ({
+                            ...previous,
+                            status: event.target.value,
+                          }))
+                        }
+                      >
+                        <option>Planning</option>
+                        <option>In Progress</option>
+                        <option>Completed</option>
+                      </select>
+                    </label>
 
-                  <label>
-                    Date
-                    <input
-                      type="date"
-                      value={researchEditForm.date}
-                      onChange={(event) =>
-                        setResearchEditForm((previous) => ({
-                          ...previous,
-                          date: event.target.value,
-                        }))
-                      }
-                    />
-                  </label>
+                    <label>
+                      Date
+                      <input
+                        type="date"
+                        value={researchEditForm.date}
+                        onChange={(event) =>
+                          setResearchEditForm((previous) => ({
+                            ...previous,
+                            date: event.target.value,
+                          }))
+                        }
+                      />
+                    </label>
 
-                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                    <button className="primary-button" type="submit">Save Changes</button>
-                    <button type="button" style={actionButtonStyle} onClick={() => setEditingResearchId(null)}>Cancel</button>
-                  </div>
-                </form>
-              ) : (
-                <>
-                  <div>
-                    <h4>{item.title}</h4>
-                    <p>{item.topic} · {item.date}</p>
-                  </div>
+                    <div className="form-actions">
+                      <button className="primary-button" type="submit">
+                        Save Changes
+                      </button>
+                      <button
+                        type="button"
+                        style={actionButtonStyle}
+                        onClick={() => setEditingResearchId(null)}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <>
+                    <div>
+                      <h4>{item.title}</h4>
+                      <p>{item.topic} · {item.date}</p>
+                    </div>
 
-                  <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
-                    <span className="status progress-status">{item.status}</span>
-                    <button type="button" style={editButtonStyle} onClick={() => startResearchEdit(item)}>Edit</button>
-                    <button type="button" style={deleteButtonStyle} onClick={() => deleteResearch(item.id)}>Delete</button>
-                  </div>
-                </>
-              )}
-            </div>
-          ))}
-
-          {research.length === 0 && (
-            <p className="muted">No research activities added yet.</p>
+                    <div className="card-actions">
+                      <span className={`status ${item.status === "Completed" ? "success" : "progress-status"}`}>
+                        {item.status}
+                      </span>
+                      <button
+                        type="button"
+                        style={editButtonStyle}
+                        onClick={() => startResearchEdit(item)}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        style={deleteButtonStyle}
+                        onClick={() => deleteResearch(item.id)}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            ))
           )}
         </Panel>
       </>
@@ -1016,83 +1123,110 @@ function App() {
               </select>
             </label>
 
-            <button className="primary-button" type="submit">+ Save Achievement</button>
+            <button className="primary-button" type="submit">
+              + Save Achievement
+            </button>
           </form>
         </Panel>
 
         <Panel title="My Achievements">
-          <div className="achievement-grid">
-            {achievements.map((item) => (
-              <article className="achievement-card" key={item.id}>
-                {editingAchievementId === item.id ? (
-                  <form className="form-grid" onSubmit={saveAchievementEdit}>
-                    <label>
-                      Achievement title
-                      <input
-                        value={achievementEditForm.title}
-                        onChange={(event) =>
-                          setAchievementEditForm((previous) => ({
-                            ...previous,
-                            title: event.target.value,
-                          }))
-                        }
-                        required
-                      />
-                    </label>
+          {achievements.length === 0 ? (
+            <EmptyState
+              title="No achievements yet"
+              message="Your achievements will appear here."
+            />
+          ) : (
+            <div className="achievement-grid">
+              {achievements.map((item) => (
+                <article className="achievement-card" key={item.id}>
+                  {editingAchievementId === item.id ? (
+                    <form className="form-grid" onSubmit={saveAchievementEdit}>
+                      <label>
+                        Achievement title
+                        <input
+                          value={achievementEditForm.title}
+                          onChange={(event) =>
+                            setAchievementEditForm((previous) => ({
+                              ...previous,
+                              title: event.target.value,
+                            }))
+                          }
+                          required
+                        />
+                      </label>
 
-                    <label>
-                      Category
-                      <select
-                        value={achievementEditForm.category}
-                        onChange={(event) =>
-                          setAchievementEditForm((previous) => ({
-                            ...previous,
-                            category: event.target.value,
-                          }))
-                        }
-                      >
-                        <option>Learning</option>
-                        <option>Project</option>
-                        <option>Academic</option>
-                        <option>Personal</option>
-                      </select>
-                    </label>
+                      <label>
+                        Category
+                        <select
+                          value={achievementEditForm.category}
+                          onChange={(event) =>
+                            setAchievementEditForm((previous) => ({
+                              ...previous,
+                              category: event.target.value,
+                            }))
+                          }
+                        >
+                          <option>Learning</option>
+                          <option>Project</option>
+                          <option>Academic</option>
+                          <option>Personal</option>
+                        </select>
+                      </label>
 
-                    <label>
-                      Date
-                      <input
-                        type="date"
-                        value={achievementEditForm.date}
-                        onChange={(event) =>
-                          setAchievementEditForm((previous) => ({
-                            ...previous,
-                            date: event.target.value,
-                          }))
-                        }
-                      />
-                    </label>
+                      <label>
+                        Date
+                        <input
+                          type="date"
+                          value={achievementEditForm.date}
+                          onChange={(event) =>
+                            setAchievementEditForm((previous) => ({
+                              ...previous,
+                              date: event.target.value,
+                            }))
+                          }
+                        />
+                      </label>
 
-                    <button className="primary-button" type="submit">Save Changes</button>
-                    <button type="button" style={actionButtonStyle} onClick={() => setEditingAchievementId(null)}>Cancel</button>
-                  </form>
-                ) : (
-                  <>
-                    <span className="achievement-icon">🏆</span>
-                    <h4>{item.title}</h4>
-                    <p>{item.category} · {item.date}</p>
+                      <div className="form-actions">
+                        <button className="primary-button" type="submit">
+                          Save Changes
+                        </button>
+                        <button
+                          type="button"
+                          style={actionButtonStyle}
+                          onClick={() => setEditingAchievementId(null)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <>
+                      <span className="achievement-icon">🏆</span>
+                      <h4>{item.title}</h4>
+                      <p>{item.category} · {item.date}</p>
 
-                    <div style={{ display: "flex", gap: "8px", marginTop: "12px", flexWrap: "wrap" }}>
-                      <button type="button" style={editButtonStyle} onClick={() => startAchievementEdit(item)}>Edit</button>
-                      <button type="button" style={deleteButtonStyle} onClick={() => deleteAchievement(item.id)}>Delete</button>
-                    </div>
-                  </>
-                )}
-              </article>
-            ))}
-          </div>
-
-          {achievements.length === 0 && (
-            <p className="muted">No achievements added yet.</p>
+                      <div className="card-actions">
+                        <button
+                          type="button"
+                          style={editButtonStyle}
+                          onClick={() => startAchievementEdit(item)}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          style={deleteButtonStyle}
+                          onClick={() => deleteAchievement(item.id)}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </article>
+              ))}
+            </div>
           )}
         </Panel>
       </>
@@ -1255,22 +1389,34 @@ function App() {
                 required
               />
             </label>
-            <button className="primary-button" type="submit">+ Add Goal</button>
+            <button className="primary-button" type="submit">
+              + Add Goal
+            </button>
           </form>
         </Panel>
 
         <Panel title="My Goals">
-          {goals.map((goal) => (
-            <label className={`check-item ${goal.done ? "checked-goal" : ""}`} key={goal.id}>
-              <input
-                type="checkbox"
-                checked={goal.done}
-                onChange={() => toggleGoal(goal.id)}
-              />
-              <span>{goal.title}</span>
-              <small>{goal.done ? "Completed" : "Pending"}</small>
-            </label>
-          ))}
+          {goals.length === 0 ? (
+            <EmptyState
+              title="No goals yet"
+              message="Add your first learning goal."
+            />
+          ) : (
+            goals.map((goal) => (
+              <label
+                className={`check-item ${goal.done ? "checked-goal" : ""}`}
+                key={goal.id}
+              >
+                <input
+                  type="checkbox"
+                  checked={goal.done}
+                  onChange={() => toggleGoal(goal.id)}
+                />
+                <span>{goal.title}</span>
+                <small>{goal.done ? "Completed" : "Pending"}</small>
+              </label>
+            ))
+          )}
 
           <div className="goal-summary">
             {completedGoals} of {goals.length} goals completed
@@ -1375,48 +1521,36 @@ function App() {
 
   // ==============================
   // PAGE NAVIGATION
-  // IMPORTANT: Call page functions directly.
-  // Do NOT use <ProjectsPage /> etc.
+  // Keep direct function calls
+  // to preserve edit input focus.
   // ==============================
 
   function renderPage() {
     switch (activePage) {
       case "Dashboard":
         return DashboardPage();
-
       case "Academic":
         return AcademicPage();
-
       case "Skills & Learning":
         return SkillsPage();
-
       case "Projects":
         return ProjectsPage();
-
       case "Research":
         return ResearchPage();
-
       case "Achievements":
         return AchievementsPage();
-
       case "Timeline":
         return TimelinePage();
-
       case "Reports":
         return ReportsPage();
-
       case "Health Check":
         return HealthCheckPage();
-
       case "Next Steps":
         return NextStepsPage();
-
       case "AI Assistant":
         return AIAssistantPage();
-
       case "Settings":
         return SettingsPage();
-
       default:
         return DashboardPage();
     }

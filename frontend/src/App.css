@@ -856,3 +856,29 @@ select:focus-visible {
   font-size: 13px;
   color: #87988e;
 }
+
+/* Form and card action layouts */
+.form-actions,
+.card-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.card-actions {
+  margin-top: 14px;
+}
+
+/* Responsive forms */
+@media (max-width: 480px) {
+  .form-actions,
+  .card-actions {
+    width: 100%;
+  }
+
+  .form-actions button,
+  .card-actions button {
+    max-width: 100%;
+  }
+}
