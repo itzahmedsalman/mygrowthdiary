@@ -229,6 +229,21 @@ function App() {
     };
   }, []);
 
+  const [academicRecords, setAcademicRecords] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .getAcademicRecords()
+      .then((rows) => {
+        if (active && Array.isArray(rows)) setAcademicRecords(rows);
+      })
+      .catch((err) => console.error("Academic records API error:", err));
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const [skills] = useState(initialSkills);
 
   const [projects, setProjects] = useState(() =>
@@ -747,7 +762,68 @@ function App() {
   // ACADEMIC
   // ==============================
 
-  function AcademicPage() {
+  function AcademicPage({
+    academicRecords,
+    setAcademicRecords,
+    dashboardData,
+    setDashboardData,
+  }) {
+    const [semesterInput, setSemesterInput] = useState("");
+    const [cgpaInput, setCgpaInput] = useState("");
+    const [submitting, setSubmitting] = useState(false);
+    const [formError, setFormError] = useState("");
+
+    const latestRecord =
+      academicRecords.length > 0
+        ? academicRecords[academicRecords.length - 1]
+        : null;
+
+    const displayedCgpa =
+      latestRecord?.cgpa ?? dashboardData?.academic?.currentCgpa ?? "3.48";
+
+    async function handleAddRecord(e) {
+      e.preventDefault();
+      setFormError("");
+      const trimmedSemester = semesterInput.trim();
+      const numericCgpa = Number(cgpaInput);
+
+      if (!trimmedSemester) {
+        setFormError("Semester name is required.");
+        return;
+      }
+      if (
+        cgpaInput === "" ||
+        Number.isNaN(numericCgpa) ||
+        numericCgpa < 0 ||
+        numericCgpa > 4
+      ) {
+        setFormError("CGPA must be between 0.00 and 4.00.");
+        return;
+      }
+
+      try {
+        setSubmitting(true);
+        await api.createAcademicRecord({
+          semester: trimmedSemester,
+          cgpa: numericCgpa,
+        });
+        const updatedRows = await api.getAcademicRecords();
+        if (Array.isArray(updatedRows)) {
+          setAcademicRecords(updatedRows);
+        }
+        const updatedDashboard = await api.getDashboard().catch(() => null);
+        if (updatedDashboard) {
+          setDashboardData(updatedDashboard);
+        }
+        setSemesterInput("");
+        setCgpaInput("");
+      } catch (err) {
+        setFormError(err.message || "Failed to save academic record.");
+      } finally {
+        setSubmitting(false);
+      }
+    }
+
     return (
       <>
         <PageHeader
@@ -756,51 +832,98 @@ function App() {
         />
 
         <div className="stats-grid three-stats">
-          <StatCard label="Current CGPA" value="3.48" note="Sample academic data" />
-          <StatCard label="Semester" value="04" note="Current semester" />
-          <StatCard label="Completed Courses" value="18" note="Sample course count" />
+          <StatCard
+            label="Current CGPA"
+            value={displayedCgpa}
+            note="Live academic data"
+          />
+          <StatCard
+            label="Recorded Semesters"
+            value={academicRecords.length || "0"}
+            note="Database entries"
+          />
+          <StatCard
+            label="Latest Semester"
+            value={latestRecord?.semester ?? "N/A"}
+            note="Most recent entry"
+          />
         </div>
 
-        <Panel title="Semester Overview">
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Semester</th>
-                  <th>Courses</th>
-                  <th>CGPA</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {[
-                  ["Semester 1", "5", "3.50", "Completed"],
-                  ["Semester 2", "5", "3.45", "Completed"],
-                  ["Semester 3", "5", "3.48", "Completed"],
-                  ["Semester 4", "5", "--", "Ongoing"],
-                ].map(([semester, courses, cgpa, status]) => (
-                  <tr key={semester}>
-                    <td>{semester}</td>
-                    <td>{courses}</td>
-                    <td>{cgpa}</td>
-                    <td>
-                      <span className={`status ${status === "Completed" ? "success" : "progress-status"}`}>
-                        {status}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+        <Panel title="Add Semester Record">
+          <form
+            onSubmit={handleAddRecord}
+            style={{
+              display: "flex",
+              gap: "12px",
+              flexWrap: "wrap",
+              alignItems: "center",
+            }}
+          >
+            <input
+              type="text"
+              placeholder="Semester (e.g., Semester 4)"
+              value={semesterInput}
+              onChange={(e) => setSemesterInput(e.target.value)}
+              style={{
+                padding: "8px 12px",
+                borderRadius: "8px",
+                border: "1px solid #d0d7de",
+              }}
+            />
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              max="4"
+              placeholder="CGPA (0.00 - 4.00)"
+              value={cgpaInput}
+              onChange={(e) => setCgpaInput(e.target.value)}
+              style={{
+                padding: "8px 12px",
+                borderRadius: "8px",
+                border: "1px solid #d0d7de",
+              }}
+            />
+            <button
+              type="submit"
+              className="primary-button"
+              disabled={submitting}
+            >
+              {submitting ? "Saving..." : "Save Record"}
+            </button>
+          </form>
+          {formError && <ErrorMessage message={formError} />}
         </Panel>
 
-        <Panel title="Academic Goals">
-          <ul className="clean-list">
-            <li>Maintain a consistent study routine.</li>
-            <li>Review course materials every week.</li>
-            <li>Track grades and semester performance.</li>
-          </ul>
+        <Panel title="Semester Overview">
+          {academicRecords.length > 0 ? (
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Semester</th>
+                    <th>CGPA</th>
+                    <th>Recorded At</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {academicRecords.map((record) => (
+                    <tr key={record.id}>
+                      <td>{record.semester}</td>
+                      <td>{Number(record.cgpa).toFixed(2)}</td>
+                      <td>
+                        {record.recordedAt
+                          ? new Date(record.recordedAt).toLocaleDateString()
+                          : "-"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <EmptyState message="No academic records found yet." />
+          )}
         </Panel>
       </>
     );
@@ -1621,7 +1744,14 @@ function App() {
       case "Dashboard":
         return DashboardPage();
       case "Academic":
-        return AcademicPage();
+        return (
+          <AcademicPage
+            academicRecords={academicRecords}
+            setAcademicRecords={setAcademicRecords}
+            dashboardData={dashboardData}
+            setDashboardData={setDashboardData}
+          />
+        );
       case "Skills & Learning":
         return SkillsPage();
       case "Projects":
