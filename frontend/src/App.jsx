@@ -214,6 +214,20 @@ const deleteButtonStyle = {
 
 function App() {
   const [activePage, setActivePage] = useState("Dashboard");
+  const [dashboardData, setDashboardData] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .getDashboard()
+      .then((res) => {
+        if (active) setDashboardData(res);
+      })
+      .catch((err) => console.error("Dashboard API error:", err));
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const [skills] = useState(initialSkills);
 
@@ -649,10 +663,26 @@ function App() {
         <BackendStatus />
 
         <div className="stats-grid">
-          <StatCard label="Academic CGPA" value="3.48" note="Current CGPA" />
-          <StatCard label="Skills" value={skills.length} note="Skills being tracked" />
-          <StatCard label="Projects" value={projects.length} note="Total projects" />
-          <StatCard label="Achievements" value={achievements.length} note="Milestones earned" />
+          <StatCard
+            label="Academic CGPA"
+            value={dashboardData?.academic?.currentCgpa ?? "3.48"}
+            note="Current CGPA"
+          />
+          <StatCard
+          label="Skills"
+          value={dashboardData?.skillsSummary?.totalSkills ?? skills.length}
+          note="Skills being tracked"
+        />
+        <StatCard
+          label="Projects"
+          value={dashboardData?.projectsSummary?.totalProjects ?? projects.length}
+          note="Total projects"
+        />
+        <StatCard
+          label="Achievements"
+          value={dashboardData?.achievementsSummary?.totalAchievements ?? achievements.length}
+          note="Milestones earned"
+        />
         </div>
 
         <div className="two-column">
