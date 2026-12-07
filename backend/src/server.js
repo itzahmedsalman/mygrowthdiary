@@ -12,7 +12,6 @@ const {
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-// Helper functions for password hashing and token creation (never store plain-text passwords)
 function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
   const derivedKey = crypto.scryptSync(password, salt, 64).toString('hex');
@@ -35,16 +34,42 @@ function generateToken(user) {
   return `${payload}.${signature}`;
 }
 
-// Middleware
+function getAuthenticatedUserId(req) {
+  const authHeader = req.headers.authorization || '';
+  if (authHeader.startsWith('Bearer ')) {
+    const token = authHeader.slice(7).trim();
+    const [payload, signature] = token.split('.');
+    if (payload && signature) {
+      const secret = process.env.JWT_SECRET || 'dev_fallback_secret';
+      const expected = crypto.createHmac('sha256', secret).update(payload).digest('base64url');
+      if (signature === expected) {
+        try {
+          const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+          if (decoded && decoded.id) {
+            return Number(decoded.id);
+          }
+        } catch (_) {
+          // fall through
+        }
+      }
+    }
+  }
+  const headerUserId = Number(req.headers['x-user-id']);
+  if (!Number.isNaN(headerUserId) && headerUserId > 0) {
+    return headerUserId;
+  }
+  return 1;
+}
+
 app.use(cors());
 app.use(express.json());
 
-// 1. Health check endpoint (Fixed API Contract)
+// 1. Health check
 app.get('/api/health', (req, res) => {
   res.status(200).json({ status: 'ok' });
 });
 
-// Auth: POST /api/auth/register
+// Auth: Register
 app.post('/api/auth/register', async (req, res) => {
   try {
     const { name, email, password } = req.body;
@@ -73,7 +98,9 @@ app.post('/api/auth/register', async (req, res) => {
       [name.trim(), email.trim().toLowerCase(), passwordHash]
     );
 
-    res.status(201).json({ user: result.rows[0] });
+    const user = result.rows[0];
+    const token = generateToken(user);
+    res.status(201).json({ user, token });
   } catch (err) {
     if (err.code === '23505') {
       return res.status(409).json({
@@ -84,7 +111,7 @@ app.post('/api/auth/register', async (req, res) => {
   }
 });
 
-// Auth: POST /api/auth/login
+// Auth: Login
 app.post('/api/auth/login', async (req, res) => {
   try {
     const { email, password } = req.body;
@@ -111,33 +138,35 @@ app.post('/api/auth/login', async (req, res) => {
 
     const user = { id: userRow.id, name: userRow.name, email: userRow.email };
     const token = generateToken(user);
-
     res.status(200).json({ user, token });
   } catch (err) {
     res.status(500).json({ error: { code: 'DB_ERROR', message: err.message } });
   }
 });
 
-// 2. GET /api/academic-records — Fetch all semester records ordered chronologically
+// ==============================
+// ACADEMIC RECORDS (GET, POST, PUT, DELETE)
+// ==============================
+
 app.get('/api/academic-records', async (req, res) => {
   try {
+    const userId = getAuthenticatedUserId(req);
     const result = await db.query(
       `SELECT id, semester, cgpa::FLOAT AS cgpa, recorded_at AS "recordedAt"
        FROM academic_records
-       WHERE user_id = 1
-       ORDER BY recorded_at ASC, id ASC`
+       WHERE user_id = $1
+       ORDER BY recorded_at ASC, id ASC`,
+      [userId]
     );
     res.status(200).json(result.rows);
   } catch (err) {
-    res.status(500).json({
-      error: { code: 'DB_ERROR', message: err.message }
-    });
+    res.status(500).json({ error: { code: 'DB_ERROR', message: err.message } });
   }
 });
 
-// 3. POST /api/academic-records — Validate and insert a new semester CGPA record
 app.post('/api/academic-records', async (req, res) => {
   try {
+    const userId = getAuthenticatedUserId(req);
     const { semester, cgpa, recordedAt } = req.body;
     const numericCgpa = Number(cgpa);
 
@@ -146,7 +175,6 @@ app.post('/api/academic-records', async (req, res) => {
         error: { code: 'VALIDATION_ERROR', message: 'Semester name is required.' }
       });
     }
-
     if (cgpa === undefined || Number.isNaN(numericCgpa) || numericCgpa < 0 || numericCgpa > 4) {
       return res.status(400).json({
         error: { code: 'VALIDATION_ERROR', message: 'CGPA must be a number between 0.00 and 4.00.' }
@@ -155,11 +183,10 @@ app.post('/api/academic-records', async (req, res) => {
 
     const result = await db.query(
       `INSERT INTO academic_records (user_id, semester, cgpa, recorded_at)
-       VALUES (1, $1, $2, COALESCE($3::TIMESTAMPTZ, CURRENT_TIMESTAMP))
+       VALUES ($1, $2, $3, COALESCE($4::TIMESTAMPTZ, CURRENT_TIMESTAMP))
        RETURNING id, semester, cgpa::FLOAT AS cgpa, recorded_at AS "recordedAt"`,
-      [semester.trim(), numericCgpa, recordedAt || null]
+      [userId, semester.trim(), numericCgpa, recordedAt || null]
     );
-
     res.status(201).json(result.rows[0]);
   } catch (err) {
     if (err.code === '23505') {
@@ -167,15 +194,64 @@ app.post('/api/academic-records', async (req, res) => {
         error: { code: 'DUPLICATE_SEMESTER', message: 'A record for this semester already exists.' }
       });
     }
-    res.status(500).json({
-      error: { code: 'DB_ERROR', message: err.message }
-    });
+    res.status(500).json({ error: { code: 'DB_ERROR', message: err.message } });
   }
 });
 
-// 4. GET /api/skills — Fetch all skills with nested topics using LEFT JOIN & json_agg
+app.put('/api/academic-records/:id', async (req, res) => {
+  try {
+    const userId = getAuthenticatedUserId(req);
+    const recordId = Number(req.params.id);
+    const { semester, cgpa } = req.body;
+    const numericCgpa = Number(cgpa);
+
+    if (!semester || !String(semester).trim()) {
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Semester is required.' } });
+    }
+    if (Number.isNaN(numericCgpa) || numericCgpa < 0 || numericCgpa > 4) {
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'CGPA must be 0.00 - 4.00.' } });
+    }
+
+    const result = await db.query(
+      `UPDATE academic_records
+       SET semester = $1, cgpa = $2
+       WHERE id = $3 AND user_id = $4
+       RETURNING id, semester, cgpa::FLOAT AS cgpa, recorded_at AS "recordedAt"`,
+      [String(semester).trim(), numericCgpa, recordId, userId]
+    );
+    if (!result.rows[0]) {
+      return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Academic record not found.' } });
+    }
+    res.status(200).json(result.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: { code: 'DB_ERROR', message: err.message } });
+  }
+});
+
+app.delete('/api/academic-records/:id', async (req, res) => {
+  try {
+    const userId = getAuthenticatedUserId(req);
+    const recordId = Number(req.params.id);
+    const result = await db.query(
+      `DELETE FROM academic_records WHERE id = $1 AND user_id = $2 RETURNING id`,
+      [recordId, userId]
+    );
+    if (!result.rows[0]) {
+      return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Academic record not found.' } });
+    }
+    res.status(200).json({ deleted: true, id: recordId });
+  } catch (err) {
+    res.status(500).json({ error: { code: 'DB_ERROR', message: err.message } });
+  }
+});
+
+// ==============================
+// SKILLS (GET, POST, PUT, DELETE)
+// ==============================
+
 app.get('/api/skills', async (req, res) => {
   try {
+    const userId = getAuthenticatedUserId(req);
     const result = await db.query(
       `SELECT
          s.id,
@@ -195,53 +271,42 @@ app.get('/api/skills', async (req, res) => {
          ) AS topics
        FROM skills s
        LEFT JOIN skill_topics st ON st.skill_id = s.id
-       WHERE s.user_id = 1
+       WHERE s.user_id = $1
        GROUP BY s.id
-       ORDER BY s.id ASC`
+       ORDER BY s.id ASC`,
+      [userId]
     );
     res.status(200).json(result.rows);
   } catch (err) {
-    res.status(500).json({
-      error: { code: 'DB_ERROR', message: err.message }
-    });
+    res.status(500).json({ error: { code: 'DB_ERROR', message: err.message } });
   }
 });
 
-// 5. POST /api/skills — Validate and create a skill (plus optional topics)
 app.post('/api/skills', async (req, res) => {
   const client = await db.pool.connect();
   try {
+    const userId = getAuthenticatedUserId(req);
     const { name, status = 'in_progress', progressPercent = 0, topics = [] } = req.body;
     const numericProgress = Number(progressPercent);
     const validStatuses = ['not_started', 'in_progress', 'completed'];
 
     if (!name || typeof name !== 'string' || !name.trim()) {
-      return res.status(400).json({
-        error: { code: 'VALIDATION_ERROR', message: 'Skill name is required.' }
-      });
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Skill name is required.' } });
     }
-
     if (!validStatuses.includes(status)) {
-      return res.status(400).json({
-        error: { code: 'VALIDATION_ERROR', message: 'Invalid status value.' }
-      });
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Invalid status value.' } });
     }
-
     if (Number.isNaN(numericProgress) || numericProgress < 0 || numericProgress > 100) {
-      return res.status(400).json({
-        error: { code: 'VALIDATION_ERROR', message: 'progressPercent must be between 0 and 100.' }
-      });
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'progressPercent must be 0-100.' } });
     }
 
     await client.query('BEGIN');
-
     const skillRes = await client.query(
       `INSERT INTO skills (user_id, name, status, progress_percent, last_activity_at)
-       VALUES (1, $1, $2, $3, CURRENT_TIMESTAMP)
+       VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP)
        RETURNING id, name, status, progress_percent AS "progressPercent", last_activity_at AS "lastActivityAt"`,
-      [name.trim(), status, numericProgress]
+      [userId, name.trim(), status, numericProgress]
     );
-
     const newSkill = skillRes.rows[0];
     const insertedTopics = [];
 
@@ -265,18 +330,82 @@ app.post('/api/skills', async (req, res) => {
     res.status(201).json({ ...newSkill, topics: insertedTopics });
   } catch (err) {
     await client.query('ROLLBACK');
-    res.status(500).json({
-      error: { code: 'DB_ERROR', message: err.message }
-    });
+    res.status(500).json({ error: { code: 'DB_ERROR', message: err.message } });
   } finally {
     client.release();
   }
 });
 
+app.put('/api/skills/:id', async (req, res) => {
+  try {
+    const userId = getAuthenticatedUserId(req);
+    const skillId = Number(req.params.id);
+    const { name, status, progressPercent } = req.body;
+    const validStatuses = ['not_started', 'in_progress', 'completed'];
 
-// 6. GET /api/projects — Fetch all projects with nested milestones
+    const existingRes = await db.query(
+      `SELECT id, name, status, progress_percent FROM skills WHERE id = $1 AND user_id = $2`,
+      [skillId, userId]
+    );
+    const existing = existingRes.rows[0];
+    if (!existing) {
+      return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Skill not found.' } });
+    }
+
+    const nextName = name !== undefined ? String(name).trim() : existing.name;
+    let nextProgress =
+      progressPercent !== undefined ? Number(progressPercent) : Number(existing.progress_percent);
+    let nextStatus = status !== undefined ? status : existing.status;
+
+    if (!nextName) {
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Skill name is required.' } });
+    }
+    if (!validStatuses.includes(nextStatus)) {
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Invalid status value.' } });
+    }
+    if (Number.isNaN(nextProgress) || nextProgress < 0 || nextProgress > 100) {
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Progress must be 0-100.' } });
+    }
+    if (nextStatus === 'completed') nextProgress = 100;
+    if (nextProgress === 100 && status === undefined) nextStatus = 'completed';
+
+    const result = await db.query(
+      `UPDATE skills
+       SET name = $1, status = $2, progress_percent = $3, last_activity_at = CURRENT_TIMESTAMP
+       WHERE id = $4 AND user_id = $5
+       RETURNING id, name, status, progress_percent AS "progressPercent", last_activity_at AS "lastActivityAt"`,
+      [nextName, nextStatus, nextProgress, skillId, userId]
+    );
+    res.status(200).json(result.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: { code: 'DB_ERROR', message: err.message } });
+  }
+});
+
+app.delete('/api/skills/:id', async (req, res) => {
+  try {
+    const userId = getAuthenticatedUserId(req);
+    const skillId = Number(req.params.id);
+    const result = await db.query(
+      `DELETE FROM skills WHERE id = $1 AND user_id = $2 RETURNING id`,
+      [skillId, userId]
+    );
+    if (!result.rows[0]) {
+      return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Skill not found.' } });
+    }
+    res.status(200).json({ deleted: true, id: skillId });
+  } catch (err) {
+    res.status(500).json({ error: { code: 'DB_ERROR', message: err.message } });
+  }
+});
+
+// ==============================
+// PROJECTS (GET, POST, PUT, DELETE)
+// ==============================
+
 app.get('/api/projects', async (req, res) => {
   try {
+    const userId = getAuthenticatedUserId(req);
     const result = await db.query(
       `SELECT
          p.id,
@@ -295,9 +424,10 @@ app.get('/api/projects', async (req, res) => {
          ) AS milestones
        FROM projects p
        LEFT JOIN project_milestones pm ON pm.project_id = p.id
-       WHERE p.user_id = 1
+       WHERE p.user_id = $1
        GROUP BY p.id
-       ORDER BY p.id ASC`
+       ORDER BY p.id ASC`,
+      [userId]
     );
     res.status(200).json(result.rows);
   } catch (err) {
@@ -305,30 +435,26 @@ app.get('/api/projects', async (req, res) => {
   }
 });
 
-// 7. POST /api/projects — Validate and create a project (plus optional milestones)
 app.post('/api/projects', async (req, res) => {
   const client = await db.pool.connect();
   try {
+    const userId = getAuthenticatedUserId(req);
     const { name, status = 'active', milestones = [] } = req.body;
     const validStatuses = ['planned', 'active', 'completed', 'on_hold'];
 
     if (!name || typeof name !== 'string' || !name.trim()) {
-      return res.status(400).json({
-        error: { code: 'VALIDATION_ERROR', message: 'Project name is required.' }
-      });
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Project name is required.' } });
     }
     if (!validStatuses.includes(status)) {
-      return res.status(400).json({
-        error: { code: 'VALIDATION_ERROR', message: 'Invalid project status.' }
-      });
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Invalid project status.' } });
     }
 
     await client.query('BEGIN');
     const projRes = await client.query(
       `INSERT INTO projects (user_id, name, status, last_progress_at)
-       VALUES (1, $1, $2, CURRENT_TIMESTAMP)
+       VALUES ($1, $2, $3, CURRENT_TIMESTAMP)
        RETURNING id, name, status, last_progress_at AS "lastProgressAt"`,
-      [name.trim(), status]
+      [userId, name.trim(), status]
     );
     const newProject = projRes.rows[0];
     const insertedMilestones = [];
@@ -359,9 +485,69 @@ app.post('/api/projects', async (req, res) => {
   }
 });
 
-// 8. GET /api/research — Fetch all research records with nested milestones
+app.put('/api/projects/:id', async (req, res) => {
+  try {
+    const userId = getAuthenticatedUserId(req);
+    const projectId = Number(req.params.id);
+    const { name, status } = req.body;
+    const validStatuses = ['planned', 'active', 'completed', 'on_hold'];
+
+    const existingRes = await db.query(
+      `SELECT id, name, status FROM projects WHERE id = $1 AND user_id = $2`,
+      [projectId, userId]
+    );
+    const existing = existingRes.rows[0];
+    if (!existing) {
+      return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Project not found.' } });
+    }
+
+    const nextName = name !== undefined ? String(name).trim() : existing.name;
+    const nextStatus = status !== undefined ? status : existing.status;
+
+    if (!nextName) {
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Project name is required.' } });
+    }
+    if (!validStatuses.includes(nextStatus)) {
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Invalid project status.' } });
+    }
+
+    const result = await db.query(
+      `UPDATE projects
+       SET name = $1, status = $2, last_progress_at = CURRENT_TIMESTAMP
+       WHERE id = $3 AND user_id = $4
+       RETURNING id, name, status, last_progress_at AS "lastProgressAt"`,
+      [nextName, nextStatus, projectId, userId]
+    );
+    res.status(200).json(result.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: { code: 'DB_ERROR', message: err.message } });
+  }
+});
+
+app.delete('/api/projects/:id', async (req, res) => {
+  try {
+    const userId = getAuthenticatedUserId(req);
+    const projectId = Number(req.params.id);
+    const result = await db.query(
+      `DELETE FROM projects WHERE id = $1 AND user_id = $2 RETURNING id`,
+      [projectId, userId]
+    );
+    if (!result.rows[0]) {
+      return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Project not found.' } });
+    }
+    res.status(200).json({ deleted: true, id: projectId });
+  } catch (err) {
+    res.status(500).json({ error: { code: 'DB_ERROR', message: err.message } });
+  }
+});
+
+// ==============================
+// RESEARCH (GET, POST, PUT, DELETE)
+// ==============================
+
 app.get('/api/research', async (req, res) => {
   try {
+    const userId = getAuthenticatedUserId(req);
     const result = await db.query(
       `SELECT
          r.id,
@@ -380,9 +566,10 @@ app.get('/api/research', async (req, res) => {
          ) AS milestones
        FROM research r
        LEFT JOIN research_milestones rm ON rm.research_id = r.id
-       WHERE r.user_id = 1
+       WHERE r.user_id = $1
        GROUP BY r.id
-       ORDER BY r.id ASC`
+       ORDER BY r.id ASC`,
+      [userId]
     );
     res.status(200).json(result.rows);
   } catch (err) {
@@ -390,30 +577,26 @@ app.get('/api/research', async (req, res) => {
   }
 });
 
-// 9. POST /api/research — Validate and create a research record (plus optional milestones)
 app.post('/api/research', async (req, res) => {
   const client = await db.pool.connect();
   try {
+    const userId = getAuthenticatedUserId(req);
     const { title, status = 'literature_review', milestones = [] } = req.body;
     const validStatuses = ['topic_selection', 'literature_review', 'drafting', 'published'];
 
     if (!title || typeof title !== 'string' || !title.trim()) {
-      return res.status(400).json({
-        error: { code: 'VALIDATION_ERROR', message: 'Research title is required.' }
-      });
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Research title is required.' } });
     }
     if (!validStatuses.includes(status)) {
-      return res.status(400).json({
-        error: { code: 'VALIDATION_ERROR', message: 'Invalid research status.' }
-      });
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Invalid research status.' } });
     }
 
     await client.query('BEGIN');
     const resRecord = await client.query(
       `INSERT INTO research (user_id, title, status, last_activity_at)
-       VALUES (1, $1, $2, CURRENT_TIMESTAMP)
+       VALUES ($1, $2, $3, CURRENT_TIMESTAMP)
        RETURNING id, title, status, last_activity_at AS "lastActivityAt"`,
-      [title.trim(), status]
+      [userId, title.trim(), status]
     );
     const newResearch = resRecord.rows[0];
     const insertedMilestones = [];
@@ -444,14 +627,75 @@ app.post('/api/research', async (req, res) => {
   }
 });
 
-// 10. GET /api/achievements — Fetch all achievement records ordered by date
+app.put('/api/research/:id', async (req, res) => {
+  try {
+    const userId = getAuthenticatedUserId(req);
+    const researchId = Number(req.params.id);
+    const { title, status } = req.body;
+    const validStatuses = ['topic_selection', 'literature_review', 'drafting', 'published'];
+
+    const existingRes = await db.query(
+      `SELECT id, title, status FROM research WHERE id = $1 AND user_id = $2`,
+      [researchId, userId]
+    );
+    const existing = existingRes.rows[0];
+    if (!existing) {
+      return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Research record not found.' } });
+    }
+
+    const nextTitle = title !== undefined ? String(title).trim() : existing.title;
+    const nextStatus = status !== undefined ? status : existing.status;
+
+    if (!nextTitle) {
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Title is required.' } });
+    }
+    if (!validStatuses.includes(nextStatus)) {
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Invalid status.' } });
+    }
+
+    const result = await db.query(
+      `UPDATE research
+       SET title = $1, status = $2, last_activity_at = CURRENT_TIMESTAMP
+       WHERE id = $3 AND user_id = $4
+       RETURNING id, title, status, last_activity_at AS "lastActivityAt"`,
+      [nextTitle, nextStatus, researchId, userId]
+    );
+    res.status(200).json(result.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: { code: 'DB_ERROR', message: err.message } });
+  }
+});
+
+app.delete('/api/research/:id', async (req, res) => {
+  try {
+    const userId = getAuthenticatedUserId(req);
+    const researchId = Number(req.params.id);
+    const result = await db.query(
+      `DELETE FROM research WHERE id = $1 AND user_id = $2 RETURNING id`,
+      [researchId, userId]
+    );
+    if (!result.rows[0]) {
+      return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Research record not found.' } });
+    }
+    res.status(200).json({ deleted: true, id: researchId });
+  } catch (err) {
+    res.status(500).json({ error: { code: 'DB_ERROR', message: err.message } });
+  }
+});
+
+// ==============================
+// ACHIEVEMENTS (GET, POST, PUT, DELETE)
+// ==============================
+
 app.get('/api/achievements', async (req, res) => {
   try {
+    const userId = getAuthenticatedUserId(req);
     const result = await db.query(
       `SELECT id, title, TO_CHAR(date, 'YYYY-MM-DD') AS date, description
        FROM achievements
-       WHERE user_id = 1
-       ORDER BY date DESC, id DESC`
+       WHERE user_id = $1
+       ORDER BY date DESC, id DESC`,
+      [userId]
     );
     res.status(200).json(result.rows);
   } catch (err) {
@@ -459,27 +703,23 @@ app.get('/api/achievements', async (req, res) => {
   }
 });
 
-// 11. POST /api/achievements — Validate and create an achievement record
 app.post('/api/achievements', async (req, res) => {
   try {
+    const userId = getAuthenticatedUserId(req);
     const { title, date, description = '' } = req.body;
 
     if (!title || typeof title !== 'string' || !title.trim()) {
-      return res.status(400).json({
-        error: { code: 'VALIDATION_ERROR', message: 'Achievement title is required.' }
-      });
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Achievement title is required.' } });
     }
     if (!date || Number.isNaN(Date.parse(date))) {
-      return res.status(400).json({
-        error: { code: 'VALIDATION_ERROR', message: 'A valid date (YYYY-MM-DD) is required.' }
-      });
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Valid date is required.' } });
     }
 
     const result = await db.query(
       `INSERT INTO achievements (user_id, title, date, description)
-       VALUES (1, $1, $2, $3)
+       VALUES ($1, $2, $3, $4)
        RETURNING id, title, TO_CHAR(date, 'YYYY-MM-DD') AS date, description`,
-      [title.trim(), date, description.trim()]
+      [userId, title.trim(), date, description.trim()]
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
@@ -487,52 +727,106 @@ app.post('/api/achievements', async (req, res) => {
   }
 });
 
+app.put('/api/achievements/:id', async (req, res) => {
+  try {
+    const userId = getAuthenticatedUserId(req);
+    const achId = Number(req.params.id);
+    const { title, date, description } = req.body;
 
-// 12. GET /api/health-check — Explainable inactivity and development health rules
+    const existingRes = await db.query(
+      `SELECT id, title, TO_CHAR(date, 'YYYY-MM-DD') AS date, description FROM achievements WHERE id = $1 AND user_id = $2`,
+      [achId, userId]
+    );
+    const existing = existingRes.rows[0];
+    if (!existing) {
+      return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Achievement not found.' } });
+    }
+
+    const nextTitle = title !== undefined ? String(title).trim() : existing.title;
+    const nextDate = date !== undefined ? date : existing.date;
+    const nextDesc = description !== undefined ? String(description).trim() : existing.description;
+
+    if (!nextTitle) {
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Title is required.' } });
+    }
+
+    const result = await db.query(
+      `UPDATE achievements
+       SET title = $1, date = $2, description = $3
+       WHERE id = $4 AND user_id = $5
+       RETURNING id, title, TO_CHAR(date, 'YYYY-MM-DD') AS date, description`,
+      [nextTitle, nextDate, nextDesc, achId, userId]
+    );
+    res.status(200).json(result.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: { code: 'DB_ERROR', message: err.message } });
+  }
+});
+
+app.delete('/api/achievements/:id', async (req, res) => {
+  try {
+    const userId = getAuthenticatedUserId(req);
+    const achId = Number(req.params.id);
+    const result = await db.query(
+      `DELETE FROM achievements WHERE id = $1 AND user_id = $2 RETURNING id`,
+      [achId, userId]
+    );
+    if (!result.rows[0]) {
+      return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Achievement not found.' } });
+    }
+    res.status(200).json({ deleted: true, id: achId });
+  } catch (err) {
+    res.status(500).json({ error: { code: 'DB_ERROR', message: err.message } });
+  }
+});
+
+// ==============================
+// ANALYTICS, DASHBOARD, REPORTS & ASSISTANT
+// ==============================
+
 app.get('/api/health-check', async (req, res) => {
   try {
-    const { healthAlerts } = await buildHealthAndNextSteps(1);
+    const userId = getAuthenticatedUserId(req);
+    const { healthAlerts } = await buildHealthAndNextSteps(userId);
     res.status(200).json(healthAlerts);
   } catch (err) {
     res.status(500).json({ error: { code: 'DB_ERROR', message: err.message } });
   }
 });
 
-// 13. GET /api/next-steps — Actionable suggestions grounded in stored records/rules
 app.get('/api/next-steps', async (req, res) => {
   try {
-    const { nextSteps } = await buildHealthAndNextSteps(1);
+    const userId = getAuthenticatedUserId(req);
+    const { nextSteps } = await buildHealthAndNextSteps(userId);
     res.status(200).json(nextSteps);
   } catch (err) {
     res.status(500).json({ error: { code: 'DB_ERROR', message: err.message } });
   }
 });
 
-
-// 14. GET /api/dashboard — Complete dashboard summary, activity, timeline, and alerts
 app.get('/api/dashboard', async (req, res) => {
   try {
-    const data = await buildDashboardData(1);
+    const userId = getAuthenticatedUserId(req);
+    const data = await buildDashboardData(userId);
     res.status(200).json(data);
   } catch (err) {
     res.status(500).json({ error: { code: 'DB_ERROR', message: err.message } });
   }
 });
 
-// 15. GET /api/reports/summary — Progress summary grounded in stored records/rules
 app.get('/api/reports/summary', async (req, res) => {
   try {
-    const report = await buildReportSummary(1);
+    const userId = getAuthenticatedUserId(req);
+    const report = await buildReportSummary(userId);
     res.status(200).json(report);
   } catch (err) {
     res.status(500).json({ error: { code: 'DB_ERROR', message: err.message } });
   }
 });
 
-
-// 16. POST /api/assistant/message — Grounded AI Development Assistant with rule-based fallback
 app.post('/api/assistant/message', async (req, res) => {
   try {
+    const userId = getAuthenticatedUserId(req);
     const { message } = req.body;
 
     if (!message || typeof message !== 'string' || !message.trim()) {
@@ -542,9 +836,8 @@ app.post('/api/assistant/message', async (req, res) => {
     }
 
     const text = message.trim().toLowerCase();
-    const dashboard = await buildDashboardData(1);
+    const dashboard = await buildDashboardData(userId);
 
-    // Polite guardrail for irrelevant topics (never invent database facts)
     const relevantKeywords = [
       'cgpa', 'gpa', 'semester', 'academic', 'grade',
       'skill', 'learn', 'topic', 'c++', 'sql', 'postgres', 'git',
@@ -563,7 +856,6 @@ app.post('/api/assistant/message', async (req, res) => {
       });
     }
 
-    // Grounded rule-based response builder using real PostgreSQL data
     let answer = '';
     let relatedItems = [];
 
@@ -596,7 +888,6 @@ app.post('/api/assistant/message', async (req, res) => {
       answer = `You have ${p.totalProjects} projects in the database (${p.activeProjects} active, ${p.completedProjects} completed).`;
       relatedItems = dashboard.attentionItems.filter((a) => a.category === 'project');
     } else {
-      // Default: Next steps and overall summary
       const topSteps = dashboard.nextSteps.map((st) => st.title).join('; ');
       answer = `Here is your grounded status: Current CGPA is ${dashboard.academic.currentCgpa} (${dashboard.academic.trend}), average skill progress is ${dashboard.skillsSummary.averageProgressPercent}%, and recommended next steps are: ${topSteps || 'Keep up the steady progress!'}.`;
       relatedItems = dashboard.nextSteps.map((st) => ({
@@ -612,7 +903,6 @@ app.post('/api/assistant/message', async (req, res) => {
   }
 });
 
-// Consistent 404 handler for unknown routes
 app.use((req, res) => {
   res.status(404).json({
     error: {

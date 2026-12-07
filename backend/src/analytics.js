@@ -1,6 +1,6 @@
 const db = require('./db');
 
-async function buildHealthAndNextSteps(userId = 1) {
+async function buildHealthAndNextSteps(userId) {
   const healthAlerts = [];
   const nextSteps = [];
 
@@ -94,15 +94,13 @@ async function buildHealthAndNextSteps(userId = 1) {
   return { healthAlerts, nextSteps };
 }
 
-async function buildDashboardData(userId = 1) {
+async function buildDashboardData(userId) {
   const [
     academicRes,
-    skillsAggRes,
-    projectsAggRes,
-    researchAggRes,
-    achievementsAggRes,
-    activityRes,
-    timelineRes,
+    skillsListRes,
+    projectsListRes,
+    researchListRes,
+    achievementsListRes,
     { healthAlerts, nextSteps }
   ] = await Promise.all([
     db.query(
@@ -113,57 +111,103 @@ async function buildDashboardData(userId = 1) {
       [userId]
     ),
     db.query(
-      `SELECT
-         COUNT(*)::INT AS "totalSkills",
-         COUNT(*) FILTER (WHERE status = 'completed')::INT AS "completedSkills",
-         COUNT(*) FILTER (WHERE status = 'in_progress')::INT AS "inProgressSkills",
-         COALESCE(ROUND(AVG(progress_percent))::INT, 0) AS "averageProgressPercent"
-       FROM skills WHERE user_id = $1`,
+      `SELECT id, name, status, progress_percent AS "progressPercent", last_activity_at AS "lastActivityAt"
+       FROM skills
+       WHERE user_id = $1
+       ORDER BY id ASC`,
       [userId]
     ),
     db.query(
-      `SELECT
-         COUNT(*)::INT AS "totalProjects",
-         COUNT(*) FILTER (WHERE status = 'active')::INT AS "activeProjects",
-         COUNT(*) FILTER (WHERE status = 'completed')::INT AS "completedProjects"
-       FROM projects WHERE user_id = $1`,
+      `SELECT id, name, status, last_progress_at AS "lastProgressAt"
+       FROM projects
+       WHERE user_id = $1
+       ORDER BY id ASC`,
       [userId]
     ),
     db.query(
-      `SELECT
-         COUNT(*)::INT AS "totalResearch",
-         COUNT(*) FILTER (WHERE status = 'published')::INT AS "publishedCount"
-       FROM research WHERE user_id = $1`,
+      `SELECT id, title, status, last_activity_at AS "lastActivityAt"
+       FROM research
+       WHERE user_id = $1
+       ORDER BY id ASC`,
       [userId]
     ),
     db.query(
-      `SELECT COUNT(*)::INT AS "totalAchievements"
-       FROM achievements WHERE user_id = $1`,
-      [userId]
-    ),
-    db.query(
-      `SELECT id, category, title, occurred_at AS "occurredAt"
-       FROM activity_logs
-       WHERE user_id = $1 AND entry_type = 'activity'
-       ORDER BY occurred_at DESC, id DESC
-       LIMIT 5`,
-      [userId]
-    ),
-    db.query(
-      `SELECT id, category, title, occurred_at AS "occurredAt"
-       FROM activity_logs
-       WHERE user_id = $1 AND entry_type = 'timeline'
-       ORDER BY occurred_at DESC, id DESC
-       LIMIT 10`,
+      `SELECT id, title, TO_CHAR(date, 'YYYY-MM-DD') AS date, description
+       FROM achievements
+       WHERE user_id = $1
+       ORDER BY date DESC, id DESC`,
       [userId]
     ),
     buildHealthAndNextSteps(userId)
   ]);
 
   const semesters = academicRes.rows;
+  const skillsRows = skillsListRes.rows;
+  const projectsRows = projectsListRes.rows;
+  const researchRows = researchListRes.rows;
+  const achievementsRows = achievementsListRes.rows;
+
   const latestCgpa = semesters.length ? semesters[semesters.length - 1].cgpa : 0;
   const previousCgpa = semesters.length > 1 ? semesters[semesters.length - 2].cgpa : latestCgpa;
   const cgpaDelta = Number((latestCgpa - previousCgpa).toFixed(2));
+
+  const totalSkills = skillsRows.length;
+  const completedSkills = skillsRows.filter((s) => s.status === 'completed').length;
+  const inProgressSkills = skillsRows.filter((s) => s.status === 'in_progress').length;
+  const averageProgressPercent = totalSkills
+    ? Math.round(skillsRows.reduce((sum, s) => sum + Number(s.progressPercent || 0), 0) / totalSkills)
+    : 0;
+
+  const totalProjects = projectsRows.length;
+  const activeProjects = projectsRows.filter((p) => p.status === 'active').length;
+  const completedProjects = projectsRows.filter((p) => p.status === 'completed').length;
+
+  const totalResearch = researchRows.length;
+  const publishedCount = researchRows.filter((r) => r.status === 'published').length;
+
+  // Build dynamic chronological timeline & recent activity from the user's real records
+  const dynamicEvents = [
+    ...semesters.map((s) => ({
+      id: `acad-${s.id}`,
+      type: 'academic',
+      title: `Recorded ${s.semester} (CGPA ${Number(s.cgpa).toFixed(2)})`,
+      subtitle: 'Academic Record',
+      date: s.recordedAt ? new Date(s.recordedAt).toISOString().slice(0, 10) : '',
+      sortTime: s.recordedAt ? new Date(s.recordedAt).getTime() : 0
+    })),
+    ...skillsRows.map((s) => ({
+      id: `skill-${s.id}`,
+      type: 'skill',
+      title: `${s.name} — ${s.progressPercent}% (${s.status.replaceAll('_', ' ')})`,
+      subtitle: 'Skill Progress',
+      date: s.lastActivityAt ? new Date(s.lastActivityAt).toISOString().slice(0, 10) : '',
+      sortTime: s.lastActivityAt ? new Date(s.lastActivityAt).getTime() : 0
+    })),
+    ...projectsRows.map((p) => ({
+      id: `proj-${p.id}`,
+      type: 'project',
+      title: `Project: ${p.name} (${p.status.replaceAll('_', ' ')})`,
+      subtitle: 'Project Milestone',
+      date: p.lastProgressAt ? new Date(p.lastProgressAt).toISOString().slice(0, 10) : '',
+      sortTime: p.lastProgressAt ? new Date(p.lastProgressAt).getTime() : 0
+    })),
+    ...researchRows.map((r) => ({
+      id: `res-${r.id}`,
+      type: 'research',
+      title: `Research: ${r.title} (${r.status.replaceAll('_', ' ')})`,
+      subtitle: 'Research Activity',
+      date: r.lastActivityAt ? new Date(r.lastActivityAt).toISOString().slice(0, 10) : '',
+      sortTime: r.lastActivityAt ? new Date(r.lastActivityAt).getTime() : 0
+    })),
+    ...achievementsRows.map((a) => ({
+      id: `ach-${a.id}`,
+      type: 'achievement',
+      title: `Achievement: ${a.title}`,
+      subtitle: a.description || 'Milestone Earned',
+      date: a.date || '',
+      sortTime: a.date ? Date.parse(a.date) || 0 : 0
+    }))
+  ].sort((a, b) => b.sortTime - a.sortTime);
 
   return {
     academic: {
@@ -172,18 +216,32 @@ async function buildDashboardData(userId = 1) {
       trend: cgpaDelta > 0 ? 'improving' : cgpaDelta < 0 ? 'declining' : 'stable',
       semesters
     },
-    skillsSummary: skillsAggRes.rows[0],
-    projectsSummary: projectsAggRes.rows[0],
-    researchSummary: researchAggRes.rows[0],
-    achievementsSummary: achievementsAggRes.rows[0],
+    skillsSummary: {
+      totalSkills,
+      completedSkills,
+      inProgressSkills,
+      averageProgressPercent
+    },
+    projectsSummary: {
+      totalProjects,
+      activeProjects,
+      completedProjects
+    },
+    researchSummary: {
+      totalResearch,
+      publishedCount
+    },
+    achievementsSummary: {
+      totalAchievements: achievementsRows.length
+    },
     attentionItems: healthAlerts,
     nextSteps,
-    recentActivity: activityRes.rows,
-    timeline: timelineRes.rows
+    recentActivity: dynamicEvents.slice(0, 6),
+    timeline: dynamicEvents
   };
 }
 
-async function buildReportSummary(userId = 1) {
+async function buildReportSummary(userId) {
   const dashboard = await buildDashboardData(userId);
   const highlights = [
     `Current CGPA is ${dashboard.academic.currentCgpa} (${dashboard.academic.trend}, delta: ${dashboard.academic.cgpaDelta >= 0 ? '+' : ''}${dashboard.academic.cgpaDelta}).`,
@@ -198,7 +256,11 @@ async function buildReportSummary(userId = 1) {
     generatedAt: new Date().toISOString(),
     highlights,
     risks,
-    suggestions
+    suggestions,
+    academic: dashboard.academic,
+    projects: dashboard.projectsSummary,
+    research: dashboard.researchSummary,
+    achievements: dashboard.achievementsSummary
   };
 }
 
