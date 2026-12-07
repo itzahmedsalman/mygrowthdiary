@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useState } from "react";
 import "./App.css";
 import Login from "./Login";
@@ -60,7 +59,7 @@ function BackendStatus() {
 }
 
 // ==============================
-// LOCAL STORAGE
+// LOCAL STORAGE HELPERS
 // ==============================
 
 function loadData(key, initialData) {
@@ -81,40 +80,12 @@ function saveData(key, data) {
   }
 }
 
-// ==============================
-// INITIAL DATA
-// ==============================
-
-const initialSkills = [
-  { id: 1, name: "HTML & CSS", category: "Frontend", progress: 80 },
-  { id: 2, name: "JavaScript", category: "Programming", progress: 60 },
-  { id: 3, name: "React", category: "Frontend", progress: 35 },
-  { id: 4, name: "Database / SQL", category: "Database", progress: 55 },
-];
-
-const initialProjects = [
-  { id: 1, name: "MyGrowthDiary", category: "DBMS", status: "In Progress", progress: 70 },
-  { id: 2, name: "Portfolio Website", category: "Web Development", status: "Completed", progress: 100 },
-  { id: 3, name: "Practice Projects", category: "JavaScript", status: "In Progress", progress: 45 },
-];
-
-const initialResearch = [
-  { id: 1, title: "Learning Management Systems", topic: "Education Technology", status: "In Progress", date: "2026-11-02" },
-  { id: 2, title: "Database Management Research", topic: "Database", status: "Planning", date: "2026-11-04" },
-];
-
-const initialAchievements = [
-  { id: 1, title: "Completed HTML & CSS Basics", category: "Learning", date: "2026-10-15" },
-  { id: 2, title: "Started React Learning", category: "Learning", date: "2026-10-20" },
-  { id: 3, title: "Started MyGrowthDiary Project", category: "Project", date: "2026-10-23" },
-];
-
-const initialGoals = [
-  { id: 1, title: "Complete React fundamentals", done: false },
-  { id: 2, title: "Practice JavaScript daily", done: false },
-  { id: 3, title: "Improve SQL knowledge", done: true },
-  { id: 4, title: "Complete MyGrowthDiary frontend", done: false },
-];
+function formatStatusLabel(status) {
+  if (!status) return "In Progress";
+  return String(status)
+    .replaceAll("_", " ")
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
 
 const navItems = [
   "Dashboard",
@@ -147,7 +118,9 @@ function ProgressBar({ value }) {
   );
 }
 
-function PageHeader({ title, description }) {
+function PageHeader({ title, description, userName }) {
+  const initial = (userName || "S").trim().charAt(0).toUpperCase() || "S";
+
   return (
     <header className="page-header">
       <div>
@@ -155,7 +128,9 @@ function PageHeader({ title, description }) {
         <h1>{title}</h1>
         <p className="subtitle">{description}</p>
       </div>
-      <div className="profile-avatar" title="User profile">S</div>
+      <div className="profile-avatar" title={userName || "User profile"}>
+        {initial}
+      </div>
     </header>
   );
 }
@@ -179,485 +154,297 @@ function StatCard({ label, value, note }) {
   );
 }
 
-const actionButtonStyle = {
-  padding: "8px 14px",
-  borderRadius: "8px",
-  border: "1px solid #dce6df",
-  cursor: "pointer",
-  fontWeight: 600,
-  fontSize: "13px",
-};
-
-const editButtonStyle = {
-  ...actionButtonStyle,
-  background: "#edf5ef",
-  color: "#285b3d",
-};
-
-const deleteButtonStyle = {
-  ...actionButtonStyle,
-  background: "#fff0ef",
-  color: "#b42318",
-  border: "1px solid #f5d0cd",
-};
-
 // ==============================
 // MAIN APP
 // ==============================
 
 function App() {
   const [activePage, setActivePage] = useState("Dashboard");
+
+  // AUTH STATE
+  const [authSession, setAuthSession] = useState(() =>
+    loadData("mgd_auth", null)
+  );
+  const isLoggedIn = Boolean(authSession?.user || authSession?.token);
+  const currentUser = authSession?.user || {
+    name: "Salman Ahmed",
+    email: "salman@mygrowthdiary.app",
+  };
+
+  // BACKEND-BACKED DATA STATES
   const [dashboardData, setDashboardData] = useState(null);
-
-  useEffect(() => {
-    let active = true;
-    api
-      .getDashboard()
-      .then((res) => {
-        if (active) setDashboardData(res);
-      })
-      .catch((err) => console.error("Dashboard API error:", err));
-    return () => {
-      active = false;
-    };
-  }, []);
-
   const [academicRecords, setAcademicRecords] = useState([]);
+  const [skills, setSkills] = useState([]);
+  const [projects, setProjects] = useState([]);
+  const [research, setResearch] = useState([]);
+  const [achievements, setAchievements] = useState([]);
+  const [healthAlerts, setHealthAlerts] = useState([]);
+  const [nextSteps, setNextSteps] = useState([]);
+  const [reportSummary, setReportSummary] = useState(null);
+  const [loadingPageData, setLoadingPageData] = useState(false);
 
-  useEffect(() => {
-    let active = true;
-    api
-      .getAcademicRecords()
-      .then((rows) => {
-        if (active && Array.isArray(rows)) setAcademicRecords(rows);
-      })
-      .catch((err) => console.error("Academic records API error:", err));
-    return () => {
-      active = false;
-    };
-  }, []);
+  // FORM & FILTER STATES
+  const [skillName, setSkillName] = useState("");
+  const [skillProgress, setSkillProgress] = useState("50");
+  const [skillStatus, setSkillStatus] = useState("in_progress");
+  const [skillError, setSkillError] = useState("");
+  const [savingSkill, setSavingSkill] = useState(false);
 
-  // LOGIN STATE
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
-
-  function handleDemoLogin(credentials) {
-    setIsLoggedIn(true);
-    setActivePage("Dashboard");
-  }
-
-  function handleLogout() {
-    setIsLoggedIn(false);
-    setActivePage("Dashboard");
-  }
-
-  const [skills] = useState(initialSkills);
-
-  const [projects, setProjects] = useState(() =>
-    loadData("mgd_projects", initialProjects)
-  );
-
-  const [research, setResearch] = useState(() =>
-    loadData("mgd_research", initialResearch)
-  );
-
-  const [achievements, setAchievements] = useState(() =>
-    loadData("mgd_achievements", initialAchievements)
-  );
-
-  const [goals, setGoals] = useState(() =>
-    loadData("mgd_goals", initialGoals)
-  );
-
-  const [healthChecks, setHealthChecks] = useState(() =>
-    loadData("mgd_healthChecks", [])
-  );
+  const [projectName, setProjectName] = useState("");
+  const [projectStatus, setProjectStatus] = useState("active");
+  const [projectMilestonesText, setProjectMilestonesText] = useState("");
+  const [projectError, setProjectError] = useState("");
+  const [savingProject, setSavingProject] = useState(false);
+  const [projectSearch, setProjectSearch] = useState("");
 
   const [researchTitle, setResearchTitle] = useState("");
-  const [researchTopic, setResearchTopic] = useState("");
+  const [researchStatus, setResearchStatus] = useState("literature_review");
+  const [researchError, setResearchError] = useState("");
+  const [savingResearch, setSavingResearch] = useState(false);
 
   const [achievementTitle, setAchievementTitle] = useState("");
-  const [achievementCategory, setAchievementCategory] = useState("Learning");
-
-  const [goalTitle, setGoalTitle] = useState("");
-  const [projectSearch, setProjectSearch] = useState("");
+  const [achievementDate, setAchievementDate] = useState(() =>
+    new Date().toISOString().slice(0, 10)
+  );
+  const [achievementDescription, setAchievementDescription] = useState("");
+  const [achievementError, setAchievementError] = useState("");
+  const [savingAchievement, setSavingAchievement] = useState(false);
 
   const [assistantQuestion, setAssistantQuestion] = useState("");
   const [assistantMessage, setAssistantMessage] = useState("");
+  const [assistantRelated, setAssistantRelated] = useState([]);
+  const [assistantLoading, setAssistantLoading] = useState(false);
 
-  // EDIT STATES
+  async function refreshAllBackendData() {
+    setLoadingPageData(true);
+    try {
+      const [
+        dashRes,
+        acadRes,
+        skillsRes,
+        projectsRes,
+        researchRes,
+        achRes,
+        healthRes,
+        stepsRes,
+        reportRes,
+      ] = await Promise.all([
+        api.getDashboard().catch(() => null),
+        api.getAcademicRecords().catch(() => []),
+        api.getSkills().catch(() => []),
+        api.getProjects().catch(() => []),
+        api.getResearch().catch(() => []),
+        api.getAchievements().catch(() => []),
+        api.getHealthCheck().catch(() => []),
+        api.getNextSteps().catch(() => []),
+        api.getReports().catch(() => null),
+      ]);
 
-  const [editingProjectId, setEditingProjectId] = useState(null);
-  const [projectEditForm, setProjectEditForm] = useState({
-    name: "",
-    category: "",
-    status: "Planning",
-    progress: 0,
-  });
+      if (dashRes) setDashboardData(dashRes);
+      if (Array.isArray(acadRes)) setAcademicRecords(acadRes);
+      if (Array.isArray(skillsRes)) setSkills(skillsRes);
+      if (Array.isArray(projectsRes)) setProjects(projectsRes);
+      if (Array.isArray(researchRes)) setResearch(researchRes);
+      if (Array.isArray(achRes)) setAchievements(achRes);
+      if (Array.isArray(healthRes)) setHealthAlerts(healthRes);
+      if (Array.isArray(stepsRes)) setNextSteps(stepsRes);
+      if (reportRes) setReportSummary(reportRes);
+    } finally {
+      setLoadingPageData(false);
+    }
+  }
 
-  const [editingResearchId, setEditingResearchId] = useState(null);
-  const [researchEditForm, setResearchEditForm] = useState({
-    title: "",
-    topic: "",
-    status: "Planning",
-    date: "",
-  });
+  useEffect(() => {
+    refreshAllBackendData();
+  }, []);
 
-  const [editingAchievementId, setEditingAchievementId] = useState(null);
-  const [achievementEditForm, setAchievementEditForm] = useState({
-    title: "",
-    category: "Learning",
-    date: "",
-  });
+  function handleLoginSuccess(sessionData, rememberMe) {
+    setAuthSession(sessionData || { user: { name: "Student" } });
+    if (rememberMe) {
+      saveData("mgd_auth", sessionData);
+    }
+    setActivePage("Dashboard");
+    refreshAllBackendData();
+  }
+
+  function handleLogout() {
+    setAuthSession(null);
+    localStorage.removeItem("mgd_auth");
+    setActivePage("Dashboard");
+  }
 
   // ==============================
-  // SAVE DATA
+  // DERIVED & FILTERED DATA
   // ==============================
-
-  useEffect(() => {
-    saveData("mgd_projects", projects);
-  }, [projects]);
-
-  useEffect(() => {
-    saveData("mgd_research", research);
-  }, [research]);
-
-  useEffect(() => {
-    saveData("mgd_achievements", achievements);
-  }, [achievements]);
-
-  useEffect(() => {
-    saveData("mgd_goals", goals);
-  }, [goals]);
-
-  useEffect(() => {
-    saveData("mgd_healthChecks", healthChecks);
-  }, [healthChecks]);
-
-  // ==============================
-  // CALCULATIONS
-  // ==============================
-
-  const completedGoals = goals.filter((goal) => goal.done).length;
-
-  const completedProjects = projects.filter(
-    (project) => project.status === "Completed"
-  ).length;
 
   const filteredProjects = useMemo(
     () =>
       projects.filter((project) =>
-        project.name.toLowerCase().includes(projectSearch.toLowerCase())
+        (project.name || "")
+          .toLowerCase()
+          .includes(projectSearch.toLowerCase())
       ),
     [projects, projectSearch]
   );
 
   // ==============================
-  // ADD FUNCTIONS
+  // BACKEND MUTATION HANDLERS
   // ==============================
 
-  function addResearch(event) {
+  async function handleAddSkill(event) {
     event.preventDefault();
+    setSkillError("");
 
-    const titleError = validateRequired(researchTitle, "Research title");
-    const topicError = validateRequired(researchTopic, "Research topic");
-
-    if (titleError || topicError) {
-      alert(titleError || topicError);
+    const nameErr = validateRequired(skillName, "Skill name");
+    const progErr = validateProgress(skillProgress);
+    if (nameErr || progErr) {
+      setSkillError(nameErr || progErr);
       return;
     }
 
-    setResearch((previous) => [
-      ...previous,
-      {
-        id: Date.now(),
+    try {
+      setSavingSkill(true);
+      await api.createSkill({
+        name: skillName.trim(),
+        status: skillStatus,
+        progressPercent: Number(skillProgress),
+      });
+      setSkillName("");
+      setSkillProgress("50");
+      setSkillStatus("in_progress");
+      await refreshAllBackendData();
+    } catch (err) {
+      setSkillError(err.message || "Failed to save skill.");
+    } finally {
+      setSavingSkill(false);
+    }
+  }
+
+  async function handleAddProject(event) {
+    event.preventDefault();
+    setProjectError("");
+
+    const nameErr = validateRequired(projectName, "Project name");
+    if (nameErr) {
+      setProjectError(nameErr);
+      return;
+    }
+
+    const milestones = projectMilestonesText
+      .split(",")
+      .map((m) => m.trim())
+      .filter(Boolean);
+
+    try {
+      setSavingProject(true);
+      await api.createProject({
+        name: projectName.trim(),
+        status: projectStatus,
+        milestones,
+      });
+      setProjectName("");
+      setProjectStatus("active");
+      setProjectMilestonesText("");
+      await refreshAllBackendData();
+    } catch (err) {
+      setProjectError(err.message || "Failed to save project.");
+    } finally {
+      setSavingProject(false);
+    }
+  }
+
+  async function handleAddResearch(event) {
+    event.preventDefault();
+    setResearchError("");
+
+    const titleErr = validateRequired(researchTitle, "Research title");
+    if (titleErr) {
+      setResearchError(titleErr);
+      return;
+    }
+
+    try {
+      setSavingResearch(true);
+      await api.createResearch({
         title: researchTitle.trim(),
-        topic: researchTopic.trim(),
-        status: "Planning",
-        date: new Date().toISOString().slice(0, 10),
-      },
-    ]);
-
-    setResearchTitle("");
-    setResearchTopic("");
+        status: researchStatus,
+      });
+      setResearchTitle("");
+      setResearchStatus("literature_review");
+      await refreshAllBackendData();
+    } catch (err) {
+      setResearchError(err.message || "Failed to save research.");
+    } finally {
+      setSavingResearch(false);
+    }
   }
 
-  function addAchievement(event) {
+  async function handleAddAchievement(event) {
     event.preventDefault();
+    setAchievementError("");
 
-    const error = validateRequired(achievementTitle, "Achievement title");
-
-    if (error) {
-      alert(error);
+    const titleErr = validateRequired(achievementTitle, "Achievement title");
+    if (titleErr) {
+      setAchievementError(titleErr);
       return;
     }
 
-    setAchievements((previous) => [
-      ...previous,
-      {
-        id: Date.now(),
+    try {
+      setSavingAchievement(true);
+      await api.createAchievement({
         title: achievementTitle.trim(),
-        category: achievementCategory,
-        date: new Date().toISOString().slice(0, 10),
-      },
-    ]);
-
-    setAchievementTitle("");
+        date: achievementDate,
+        description: achievementDescription.trim(),
+      });
+      setAchievementTitle("");
+      setAchievementDescription("");
+      await refreshAllBackendData();
+    } catch (err) {
+      setAchievementError(err.message || "Failed to save achievement.");
+    } finally {
+      setSavingAchievement(false);
+    }
   }
 
-  function addGoal(event) {
+  async function sendAssistantQuestion(event) {
     event.preventDefault();
-
-    const error = validateRequired(goalTitle, "Goal title");
-
-    if (error) {
-      alert(error);
-      return;
-    }
-
-    setGoals((previous) => [
-      ...previous,
-      {
-        id: Date.now(),
-        title: goalTitle.trim(),
-        done: false,
-      },
-    ]);
-
-    setGoalTitle("");
-  }
-
-  // ==============================
-  // GOAL AND HEALTH FUNCTIONS
-  // ==============================
-
-  function toggleGoal(id) {
-    setGoals((previous) =>
-      previous.map((goal) =>
-        goal.id === id ? { ...goal, done: !goal.done } : goal
-      )
-    );
-  }
-
-  function toggleHealth(item) {
-    setHealthChecks((previous) =>
-      previous.includes(item)
-        ? previous.filter((value) => value !== item)
-        : [...previous, item]
-    );
-  }
-
-  // ==============================
-  // PROJECT FUNCTIONS
-  // ==============================
-
-  function updateProjectStatus(id, status) {
-    setProjects((previous) =>
-      previous.map((project) =>
-        project.id === id
-          ? {
-              ...project,
-              status,
-              progress: status === "Completed" ? 100 : project.progress,
-            }
-          : project
-      )
-    );
-  }
-
-  function startProjectEdit(project) {
-    setEditingProjectId(project.id);
-
-    setProjectEditForm({
-      name: project.name,
-      category: project.category,
-      status: project.status,
-      progress: project.progress,
-    });
-  }
-
-  function saveProjectEdit(event) {
-    event.preventDefault();
-
-    const nameError = validateRequired(projectEditForm.name, "Project name");
-    const categoryError = validateRequired(projectEditForm.category, "Project category");
-    const progressError = validateProgress(projectEditForm.progress);
-
-    if (nameError || categoryError || progressError) {
-      alert(nameError || categoryError || progressError);
-      return;
-    }
-
-    const progress = Number(projectEditForm.progress);
-
-    setProjects((previous) =>
-      previous.map((project) =>
-        project.id === editingProjectId
-          ? {
-              ...project,
-              ...projectEditForm,
-              name: projectEditForm.name.trim(),
-              category: projectEditForm.category.trim(),
-              progress:
-                projectEditForm.status === "Completed" ? 100 : progress,
-            }
-          : project
-      )
-    );
-
-    setEditingProjectId(null);
-  }
-
-  function deleteProject(id) {
-    if (!window.confirm("Are you sure you want to delete this project?")) {
-      return;
-    }
-
-    setProjects((previous) =>
-      previous.filter((project) => project.id !== id)
-    );
-
-    setEditingProjectId(null);
-  }
-
-  // ==============================
-  // RESEARCH FUNCTIONS
-  // ==============================
-
-  function startResearchEdit(item) {
-    setEditingResearchId(item.id);
-
-    setResearchEditForm({
-      title: item.title,
-      topic: item.topic,
-      status: item.status,
-      date: item.date,
-    });
-  }
-
-  function saveResearchEdit(event) {
-    event.preventDefault();
-
-    const titleError = validateRequired(researchEditForm.title, "Research title");
-    const topicError = validateRequired(researchEditForm.topic, "Research topic");
-
-    if (titleError || topicError) {
-      alert(titleError || topicError);
-      return;
-    }
-
-    setResearch((previous) =>
-      previous.map((item) =>
-        item.id === editingResearchId
-          ? {
-              ...item,
-              ...researchEditForm,
-              title: researchEditForm.title.trim(),
-              topic: researchEditForm.topic.trim(),
-            }
-          : item
-      )
-    );
-
-    setEditingResearchId(null);
-  }
-
-  function deleteResearch(id) {
-    if (!window.confirm("Are you sure you want to delete this research activity?")) {
-      return;
-    }
-
-    setResearch((previous) =>
-      previous.filter((item) => item.id !== id)
-    );
-
-    setEditingResearchId(null);
-  }
-
-  // ==============================
-  // ACHIEVEMENT FUNCTIONS
-  // ==============================
-
-  function startAchievementEdit(item) {
-    setEditingAchievementId(item.id);
-
-    setAchievementEditForm({
-      title: item.title,
-      category: item.category,
-      date: item.date,
-    });
-  }
-
-  function saveAchievementEdit(event) {
-    event.preventDefault();
-
-    const error = validateRequired(
-      achievementEditForm.title,
-      "Achievement title"
-    );
-
-    if (error) {
-      alert(error);
-      return;
-    }
-
-    setAchievements((previous) =>
-      previous.map((item) =>
-        item.id === editingAchievementId
-          ? {
-              ...item,
-              ...achievementEditForm,
-              title: achievementEditForm.title.trim(),
-            }
-          : item
-      )
-    );
-
-    setEditingAchievementId(null);
-  }
-
-  function deleteAchievement(id) {
-    if (!window.confirm("Are you sure you want to delete this achievement?")) {
-      return;
-    }
-
-    setAchievements((previous) =>
-      previous.filter((item) => item.id !== id)
-    );
-
-    setEditingAchievementId(null);
-  }
-
-  // ==============================
-  // AI ASSISTANT
-  // ==============================
-
-  function sendAssistantQuestion(event) {
-    event.preventDefault();
+    setAssistantMessage("");
+    setAssistantRelated([]);
 
     const error = validateRequired(assistantQuestion, "Your question");
-
     if (error) {
-      alert(error);
+      setAssistantMessage(error);
       return;
     }
 
-    setAssistantMessage(
-      "This is a UI preview. Connect an AI API in a future integration step to receive real AI-generated answers."
-    );
-
-    setAssistantQuestion("");
+    try {
+      setAssistantLoading(true);
+      const res = await api.sendAssistantMessage(assistantQuestion.trim());
+      setAssistantMessage(res?.answer || "No response received.");
+      setAssistantRelated(Array.isArray(res?.relatedItems) ? res.relatedItems : []);
+      setAssistantQuestion("");
+    } catch (err) {
+      setAssistantMessage(err.message || "Failed to reach assistant.");
+    } finally {
+      setAssistantLoading(false);
+    }
   }
 
   // ==============================
-  // DASHBOARD
+  // PAGES
   // ==============================
 
   function DashboardPage() {
+    const recentActivities = Array.isArray(dashboardData?.recentActivity)
+      ? dashboardData.recentActivity
+      : [];
+
     return (
       <>
         <PageHeader
-          title="Welcome Back! 👋"
+          title={`Welcome Back, ${currentUser.name}! 👋`}
           description="Track your progress and keep growing every day."
+          userName={currentUser.name}
         />
 
         <BackendStatus />
@@ -665,84 +452,116 @@ function App() {
         <div className="stats-grid">
           <StatCard
             label="Academic CGPA"
-            value={dashboardData?.academic?.currentCgpa ?? "3.48"}
-            note="Current CGPA"
+            value={dashboardData?.academic?.currentCgpa ?? "0.00"}
+            note={dashboardData?.academic?.trend || "Current CGPA"}
           />
           <StatCard
-          label="Skills"
-          value={dashboardData?.skillsSummary?.totalSkills ?? skills.length}
-          note="Skills being tracked"
-        />
-        <StatCard
-          label="Projects"
-          value={dashboardData?.projectsSummary?.totalProjects ?? projects.length}
-          note="Total projects"
-        />
-        <StatCard
-          label="Achievements"
-          value={dashboardData?.achievementsSummary?.totalAchievements ?? achievements.length}
-          note="Milestones earned"
-        />
+            label="Skills"
+            value={dashboardData?.skillsSummary?.totalSkills ?? skills.length}
+            note={`${dashboardData?.skillsSummary?.averageProgressPercent ?? 0}% avg progress`}
+          />
+          <StatCard
+            label="Projects"
+            value={dashboardData?.projectsSummary?.totalProjects ?? projects.length}
+            note={`${dashboardData?.projectsSummary?.activeProjects ?? 0} active`}
+          />
+          <StatCard
+            label="Achievements"
+            value={
+              dashboardData?.achievementsSummary?.totalAchievements ??
+              achievements.length
+            }
+            note="Milestones earned"
+          />
         </div>
 
         <div className="two-column">
           <Panel title="Skills Progress">
-            {skills.map((skill) => (
-              <div className="progress-item" key={skill.id}>
-                <div className="progress-heading">
-                  <span>{skill.name}</span>
-                  <strong>{skill.progress}%</strong>
-                </div>
-                <ProgressBar value={skill.progress} />
-              </div>
-            ))}
+            {skills.length === 0 ? (
+              <EmptyState message="No skills recorded in database yet." />
+            ) : (
+              skills.map((skill) => {
+                const pct = Number(skill.progressPercent ?? skill.progress ?? 0);
+                return (
+                  <div className="progress-item" key={skill.id}>
+                    <div className="progress-heading">
+                      <span>{skill.name}</span>
+                      <strong>{pct}%</strong>
+                    </div>
+                    <ProgressBar value={pct} />
+                  </div>
+                );
+              })
+            )}
           </Panel>
 
           <Panel title="Recent Activities">
-            {[
-              ["MyGrowthDiary project", "Frontend development in progress"],
-              ["React learning", "Improving frontend skills"],
-              ["Academic tracking", "Monitoring semester progress"],
-            ].map(([title, description]) => (
-              <div className="activity-item" key={title}>
-                <span className="activity-dot" />
-                <div>
-                  <strong>{title}</strong>
-                  <p>{description}</p>
+            {recentActivities.length === 0 ? (
+              <EmptyState message="Recent database activity will appear here." />
+            ) : (
+              recentActivities.slice(0, 5).map((act, idx) => (
+                <div className="activity-item" key={act.id || idx}>
+                  <span className="activity-dot" />
+                  <div>
+                    <strong>{act.title || act.name || "Activity"}</strong>
+                    <p>{act.subtitle || formatStatusLabel(act.status || act.type)}</p>
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))
+            )}
           </Panel>
         </div>
 
         <Panel title="Project Overview">
           {projects.length === 0 ? (
-            <EmptyState title="No projects yet" message="Your projects will appear here." />
+            <EmptyState
+              title="No projects yet"
+              message="Add a project under Projects to see it here."
+            />
           ) : (
             <div className="project-grid">
-              {projects.map((project) => (
-                <div className="project-card" key={project.id}>
-                  <div className="card-topline">
-                    <h4>{project.name}</h4>
-                    <span className={`status ${project.status === "Completed" ? "success" : "progress-status"}`}>
-                      {project.status}
-                    </span>
+              {projects.map((project) => {
+                const milestones = Array.isArray(project.milestones)
+                  ? project.milestones
+                  : [];
+                const completedCount = milestones.filter((m) => m.isCompleted).length;
+                const pct =
+                  project.status === "completed"
+                    ? 100
+                    : milestones.length > 0
+                    ? Math.round((completedCount / milestones.length) * 100)
+                    : 40;
+
+                return (
+                  <div className="project-card" key={project.id}>
+                    <div className="card-topline">
+                      <h4>{project.name}</h4>
+                      <span
+                        className={`status ${
+                          project.status === "completed"
+                            ? "success"
+                            : "progress-status"
+                        }`}
+                      >
+                        {formatStatusLabel(project.status)}
+                      </span>
+                    </div>
+                    <p>
+                      {milestones.length > 0
+                        ? `${completedCount}/${milestones.length} milestones completed`
+                        : "Stored in PostgreSQL"}
+                    </p>
+                    <ProgressBar value={pct} />
+                    <small>{pct}% completed</small>
                   </div>
-                  <p>{project.category}</p>
-                  <ProgressBar value={project.progress} />
-                  <small>{project.progress}% completed</small>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </Panel>
       </>
     );
   }
-
-  // ==============================
-  // ACADEMIC
-  // ==============================
 
   function AcademicPage({
     academicRecords,
@@ -761,7 +580,7 @@ function App() {
         : null;
 
     const displayedCgpa =
-      latestRecord?.cgpa ?? dashboardData?.academic?.currentCgpa ?? "3.48";
+      latestRecord?.cgpa ?? dashboardData?.academic?.currentCgpa ?? "0.00";
 
     async function handleAddRecord(e) {
       e.preventDefault();
@@ -811,6 +630,7 @@ function App() {
         <PageHeader
           title="Academic Progress"
           description="Monitor your academic performance and semester goals."
+          userName={currentUser.name}
         />
 
         <div className="stats-grid three-stats">
@@ -911,62 +731,148 @@ function App() {
     );
   }
 
-  // ==============================
-  // SKILLS
-  // ==============================
-
   function SkillsPage() {
     return (
       <>
         <PageHeader
           title="Skills & Learning"
-          description="Track skills, learning topics and your progress."
+          description="Track skills, learning topics and your progress in PostgreSQL."
+          userName={currentUser.name}
         />
 
-        <Panel title="My Skills">
-          {skills.map((skill) => (
-            <div className="skill-row" key={skill.id}>
-              <div className="progress-heading">
-                <div>
-                  <strong>{skill.name}</strong>
-                  <p className="muted">{skill.category}</p>
-                </div>
-                <strong>{skill.progress}%</strong>
-              </div>
-              <ProgressBar value={skill.progress} />
-            </div>
-          ))}
+        <Panel title="Add Skill">
+          <form className="form-grid" onSubmit={handleAddSkill}>
+            <label>
+              Skill name
+              <input
+                value={skillName}
+                onChange={(e) => setSkillName(e.target.value)}
+                placeholder="e.g., PostgreSQL, Node.js, React"
+                required
+              />
+            </label>
+
+            <label>
+              Progress (%)
+              <input
+                type="number"
+                min="0"
+                max="100"
+                value={skillProgress}
+                onChange={(e) => setSkillProgress(e.target.value)}
+                required
+              />
+            </label>
+
+            <label>
+              Status
+              <select
+                value={skillStatus}
+                onChange={(e) => setSkillStatus(e.target.value)}
+              >
+                <option value="not_started">Not Started</option>
+                <option value="in_progress">In Progress</option>
+                <option value="completed">Completed</option>
+              </select>
+            </label>
+
+            <button
+              className="primary-button"
+              type="submit"
+              disabled={savingSkill}
+            >
+              {savingSkill ? "Saving..." : "+ Save Skill"}
+            </button>
+          </form>
+          {skillError && <ErrorMessage message={skillError} />}
         </Panel>
 
-        <Panel title="Learning Plan">
-          <div className="simple-row">
-            <strong>Current focus</strong>
-            <span>React fundamentals</span>
-          </div>
-          <div className="simple-row">
-            <strong>Next topic</strong>
-            <span>React components and props</span>
-          </div>
-          <div className="simple-row">
-            <strong>Practice</strong>
-            <span>Build small projects regularly</span>
-          </div>
+        <Panel title="My Skills">
+          {loadingPageData && skills.length === 0 ? (
+            <Loading message="Loading skills from database..." />
+          ) : skills.length === 0 ? (
+            <EmptyState message="No skills found in database yet." />
+          ) : (
+            skills.map((skill) => {
+              const pct = Number(skill.progressPercent ?? skill.progress ?? 0);
+              const topics = Array.isArray(skill.topics) ? skill.topics : [];
+              return (
+                <div className="skill-row" key={skill.id}>
+                  <div className="progress-heading">
+                    <div>
+                      <strong>{skill.name}</strong>
+                      <p className="muted">
+                        Status: {formatStatusLabel(skill.status)}
+                        {topics.length > 0
+                          ? ` · Topics: ${topics.map((t) => t.title).join(", ")}`
+                          : ""}
+                      </p>
+                    </div>
+                    <strong>{pct}%</strong>
+                  </div>
+                  <ProgressBar value={pct} />
+                </div>
+              );
+            })
+          )}
         </Panel>
       </>
     );
   }
-
-  // ==============================
-  // PROJECTS
-  // ==============================
 
   function ProjectsPage() {
     return (
       <>
         <PageHeader
           title="My Projects"
-          description="Organize and monitor your project development."
+          description="Organize and monitor your project development in PostgreSQL."
+          userName={currentUser.name}
         />
+
+        <Panel title="Add New Project">
+          <form className="form-grid" onSubmit={handleAddProject}>
+            <label>
+              Project name
+              <input
+                value={projectName}
+                onChange={(e) => setProjectName(e.target.value)}
+                placeholder="Enter project name"
+                required
+              />
+            </label>
+
+            <label>
+              Status
+              <select
+                value={projectStatus}
+                onChange={(e) => setProjectStatus(e.target.value)}
+              >
+                <option value="planned">Planned</option>
+                <option value="active">Active</option>
+                <option value="on_hold">On Hold</option>
+                <option value="completed">Completed</option>
+              </select>
+            </label>
+
+            <label>
+              Milestones (comma-separated, optional)
+              <input
+                value={projectMilestonesText}
+                onChange={(e) => setProjectMilestonesText(e.target.value)}
+                placeholder="e.g., Schema design, API routes, UI demo"
+              />
+            </label>
+
+            <button
+              className="primary-button"
+              type="submit"
+              disabled={savingProject}
+            >
+              {savingProject ? "Saving..." : "+ Save Project"}
+            </button>
+          </form>
+          {projectError && <ErrorMessage message={projectError} />}
+        </Panel>
 
         <Panel title="Project List">
           <input
@@ -978,121 +884,49 @@ function App() {
           />
 
           {filteredProjects.length === 0 ? (
-            <EmptyState title="No projects found" message="Try another search or add a project." />
+            <EmptyState
+              title="No projects found"
+              message="Try another search or add a project above."
+            />
           ) : (
             <div className="project-grid">
-              {filteredProjects.map((project) => (
-                <div className="project-card" key={project.id}>
-                  {editingProjectId === project.id ? (
-                    <form className="form-grid" onSubmit={saveProjectEdit}>
-                      <label>
-                        Project name
-                        <input
-                          value={projectEditForm.name}
-                          onChange={(event) =>
-                            setProjectEditForm((previous) => ({
-                              ...previous,
-                              name: event.target.value,
-                            }))
-                          }
-                          required
-                        />
-                      </label>
+              {filteredProjects.map((project) => {
+                const milestones = Array.isArray(project.milestones)
+                  ? project.milestones
+                  : [];
+                const completedCount = milestones.filter((m) => m.isCompleted).length;
+                const pct =
+                  project.status === "completed"
+                    ? 100
+                    : milestones.length > 0
+                    ? Math.round((completedCount / milestones.length) * 100)
+                    : 40;
 
-                      <label>
-                        Category
-                        <input
-                          value={projectEditForm.category}
-                          onChange={(event) =>
-                            setProjectEditForm((previous) => ({
-                              ...previous,
-                              category: event.target.value,
-                            }))
-                          }
-                          required
-                        />
-                      </label>
-
-                      <label>
-                        Status
-                        <select
-                          value={projectEditForm.status}
-                          onChange={(event) =>
-                            setProjectEditForm((previous) => ({
-                              ...previous,
-                              status: event.target.value,
-                            }))
-                          }
-                        >
-                          <option>Planning</option>
-                          <option>In Progress</option>
-                          <option>Completed</option>
-                        </select>
-                      </label>
-
-                      <label>
-                        Progress (%)
-                        <input
-                          type="number"
-                          min="0"
-                          max="100"
-                          value={projectEditForm.progress}
-                          onChange={(event) =>
-                            setProjectEditForm((previous) => ({
-                              ...previous,
-                              progress: event.target.value,
-                            }))
-                          }
-                          required
-                        />
-                      </label>
-
-                      <div className="form-actions">
-                        <button className="primary-button" type="submit">Save Changes</button>
-                        <button type="button" style={actionButtonStyle} onClick={() => setEditingProjectId(null)}>
-                          Cancel
-                        </button>
-                      </div>
-                    </form>
-                  ) : (
-                    <>
-                      <div className="card-topline">
-                        <h4>{project.name}</h4>
-                        <span className={`status ${project.status === "Completed" ? "success" : "progress-status"}`}>
-                          {project.status}
-                        </span>
-                      </div>
-
-                      <p>{project.category}</p>
-                      <ProgressBar value={project.progress} />
-                      <small>{project.progress}% completed</small>
-
-                      <label className="field-label" htmlFor={`project-${project.id}`}>
-                        Update status
-                      </label>
-
-                      <select
-                        id={`project-${project.id}`}
-                        value={project.status}
-                        onChange={(event) => updateProjectStatus(project.id, event.target.value)}
+                return (
+                  <div className="project-card" key={project.id}>
+                    <div className="card-topline">
+                      <h4>{project.name}</h4>
+                      <span
+                        className={`status ${
+                          project.status === "completed"
+                            ? "success"
+                            : "progress-status"
+                        }`}
                       >
-                        <option>Planning</option>
-                        <option>In Progress</option>
-                        <option>Completed</option>
-                      </select>
+                        {formatStatusLabel(project.status)}
+                      </span>
+                    </div>
 
-                      <div className="card-actions">
-                        <button type="button" style={editButtonStyle} onClick={() => startProjectEdit(project)}>
-                          Edit
-                        </button>
-                        <button type="button" style={deleteButtonStyle} onClick={() => deleteProject(project.id)}>
-                          Delete
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </div>
-              ))}
+                    <p>
+                      {milestones.length > 0
+                        ? `${completedCount}/${milestones.length} milestones completed`
+                        : "Database record"}
+                    </p>
+                    <ProgressBar value={pct} />
+                    <small>{pct}% completed</small>
+                  </div>
+                );
+              })}
             </div>
           )}
         </Panel>
@@ -1100,20 +934,17 @@ function App() {
     );
   }
 
-  // ==============================
-  // RESEARCH
-  // ==============================
-
   function ResearchPage() {
     return (
       <>
         <PageHeader
           title="Research Activities"
-          description="Record research topics and monitor research progress."
+          description="Record research topics and monitor progress in PostgreSQL."
+          userName={currentUser.name}
         />
 
         <Panel title="Add Research Activity">
-          <form className="form-grid" onSubmit={addResearch}>
+          <form className="form-grid" onSubmit={handleAddResearch}>
             <label>
               Research title
               <input
@@ -1125,113 +956,59 @@ function App() {
             </label>
 
             <label>
-              Research topic
-              <input
-                value={researchTopic}
-                onChange={(event) => setResearchTopic(event.target.value)}
-                placeholder="Enter topic or field"
-                required
-              />
+              Stage / Status
+              <select
+                value={researchStatus}
+                onChange={(event) => setResearchStatus(event.target.value)}
+              >
+                <option value="topic_selection">Topic Selection</option>
+                <option value="literature_review">Literature Review</option>
+                <option value="drafting">Drafting</option>
+                <option value="published">Published</option>
+              </select>
             </label>
 
-            <button className="primary-button" type="submit">+ Add Research</button>
+            <button
+              className="primary-button"
+              type="submit"
+              disabled={savingResearch}
+            >
+              {savingResearch ? "Saving..." : "+ Add Research"}
+            </button>
           </form>
+          {researchError && <ErrorMessage message={researchError} />}
         </Panel>
 
         <Panel title="Research List">
           {research.length === 0 ? (
-            <EmptyState title="No research activities" message="Add your first research activity." />
+            <EmptyState
+              title="No research activities"
+              message="Add your first research activity above."
+            />
           ) : (
             research.map((item) => (
               <div className="list-card" key={item.id}>
-                {editingResearchId === item.id ? (
-                  <form className="form-grid" style={{ width: "100%" }} onSubmit={saveResearchEdit}>
-                    <label>
-                      Research title
-                      <input
-                        value={researchEditForm.title}
-                        onChange={(event) =>
-                          setResearchEditForm((previous) => ({
-                            ...previous,
-                            title: event.target.value,
-                          }))
-                        }
-                        required
-                      />
-                    </label>
+                <div>
+                  <h4>{item.title}</h4>
+                  <p>
+                    Last activity:{" "}
+                    {item.lastActivityAt
+                      ? new Date(item.lastActivityAt).toLocaleDateString()
+                      : "Stored in DB"}
+                  </p>
+                </div>
 
-                    <label>
-                      Topic
-                      <input
-                        value={researchEditForm.topic}
-                        onChange={(event) =>
-                          setResearchEditForm((previous) => ({
-                            ...previous,
-                            topic: event.target.value,
-                          }))
-                        }
-                        required
-                      />
-                    </label>
-
-                    <label>
-                      Status
-                      <select
-                        value={researchEditForm.status}
-                        onChange={(event) =>
-                          setResearchEditForm((previous) => ({
-                            ...previous,
-                            status: event.target.value,
-                          }))
-                        }
-                      >
-                        <option>Planning</option>
-                        <option>In Progress</option>
-                        <option>Completed</option>
-                      </select>
-                    </label>
-
-                    <label>
-                      Date
-                      <input
-                        type="date"
-                        value={researchEditForm.date}
-                        onChange={(event) =>
-                          setResearchEditForm((previous) => ({
-                            ...previous,
-                            date: event.target.value,
-                          }))
-                        }
-                      />
-                    </label>
-
-                    <div className="form-actions">
-                      <button className="primary-button" type="submit">Save Changes</button>
-                      <button type="button" style={actionButtonStyle} onClick={() => setEditingResearchId(null)}>
-                        Cancel
-                      </button>
-                    </div>
-                  </form>
-                ) : (
-                  <>
-                    <div>
-                      <h4>{item.title}</h4>
-                      <p>{item.topic} · {item.date}</p>
-                    </div>
-
-                    <div className="card-actions">
-                      <span className={`status ${item.status === "Completed" ? "success" : "progress-status"}`}>
-                        {item.status}
-                      </span>
-                      <button type="button" style={editButtonStyle} onClick={() => startResearchEdit(item)}>
-                        Edit
-                      </button>
-                      <button type="button" style={deleteButtonStyle} onClick={() => deleteResearch(item.id)}>
-                        Delete
-                      </button>
-                    </div>
-                  </>
-                )}
+                <div className="card-actions">
+                  <span
+                    className={`status ${
+                      item.status === "published"
+                        ? "success"
+                        : "progress-status"
+                    }`}
+                  >
+                    {formatStatusLabel(item.status)}
+                  </span>
+                </div>
               </div>
             ))
           )}
@@ -1240,20 +1017,17 @@ function App() {
     );
   }
 
-  // ==============================
-  // ACHIEVEMENTS
-  // ==============================
-
   function AchievementsPage() {
     return (
       <>
         <PageHeader
           title="Achievements"
-          description="Save your milestones and celebrate your progress."
+          description="Save your milestones and celebrate your progress in PostgreSQL."
+          userName={currentUser.name}
         />
 
         <Panel title="Add Achievement">
-          <form className="form-grid" onSubmit={addAchievement}>
+          <form className="form-grid" onSubmit={handleAddAchievement}>
             <label>
               Achievement title
               <input
@@ -1265,100 +1039,51 @@ function App() {
             </label>
 
             <label>
-              Category
-              <select
-                value={achievementCategory}
-                onChange={(event) => setAchievementCategory(event.target.value)}
-              >
-                <option>Learning</option>
-                <option>Project</option>
-                <option>Academic</option>
-                <option>Personal</option>
-              </select>
+              Date
+              <input
+                type="date"
+                value={achievementDate}
+                onChange={(event) => setAchievementDate(event.target.value)}
+                required
+              />
             </label>
 
-            <button className="primary-button" type="submit">+ Save Achievement</button>
+            <label>
+              Description (optional)
+              <input
+                value={achievementDescription}
+                onChange={(event) =>
+                  setAchievementDescription(event.target.value)
+                }
+                placeholder="Short note about this milestone"
+              />
+            </label>
+
+            <button
+              className="primary-button"
+              type="submit"
+              disabled={savingAchievement}
+            >
+              {savingAchievement ? "Saving..." : "+ Save Achievement"}
+            </button>
           </form>
+          {achievementError && <ErrorMessage message={achievementError} />}
         </Panel>
 
         <Panel title="My Achievements">
           {achievements.length === 0 ? (
-            <EmptyState title="No achievements yet" message="Your achievements will appear here." />
+            <EmptyState
+              title="No achievements yet"
+              message="Your achievements from the database will appear here."
+            />
           ) : (
             <div className="achievement-grid">
               {achievements.map((item) => (
                 <article className="achievement-card" key={item.id}>
-                  {editingAchievementId === item.id ? (
-                    <form className="form-grid" onSubmit={saveAchievementEdit}>
-                      <label>
-                        Achievement title
-                        <input
-                          value={achievementEditForm.title}
-                          onChange={(event) =>
-                            setAchievementEditForm((previous) => ({
-                              ...previous,
-                              title: event.target.value,
-                            }))
-                          }
-                          required
-                        />
-                      </label>
-
-                      <label>
-                        Category
-                        <select
-                          value={achievementEditForm.category}
-                          onChange={(event) =>
-                            setAchievementEditForm((previous) => ({
-                              ...previous,
-                              category: event.target.value,
-                            }))
-                          }
-                        >
-                          <option>Learning</option>
-                          <option>Project</option>
-                          <option>Academic</option>
-                          <option>Personal</option>
-                        </select>
-                      </label>
-
-                      <label>
-                        Date
-                        <input
-                          type="date"
-                          value={achievementEditForm.date}
-                          onChange={(event) =>
-                            setAchievementEditForm((previous) => ({
-                              ...previous,
-                              date: event.target.value,
-                            }))
-                          }
-                        />
-                      </label>
-
-                      <div className="form-actions">
-                        <button className="primary-button" type="submit">Save Changes</button>
-                        <button type="button" style={actionButtonStyle} onClick={() => setEditingAchievementId(null)}>
-                          Cancel
-                        </button>
-                      </div>
-                    </form>
-                  ) : (
-                    <>
-                      <span className="achievement-icon">🏆</span>
-                      <h4>{item.title}</h4>
-                      <p>{item.category} · {item.date}</p>
-
-                      <div className="card-actions">
-                        <button type="button" style={editButtonStyle} onClick={() => startAchievementEdit(item)}>
-                          Edit
-                        </button>
-                        <button type="button" style={deleteButtonStyle} onClick={() => deleteAchievement(item.id)}>
-                          Delete
-                        </button>
-                      </div>
-                    </>
-                  )}
+                  <span className="achievement-icon">🏆</span>
+                  <h4>{item.title}</h4>
+                  <p>{item.date}</p>
+                  {item.description && <p className="muted">{item.description}</p>}
                 </article>
               ))}
             </div>
@@ -1368,201 +1093,188 @@ function App() {
     );
   }
 
-  // ==============================
-  // TIMELINE
-  // ==============================
-
   function TimelinePage() {
-    const events = [
-      ["October 2026", "Started MyGrowthDiary project"],
-      ["October 2026", "Created frontend using React and Vite"],
-      ["November 2026", "Worked on dashboard and project modules"],
-      ["November 2026", "Continuing research and progress tracking"],
-    ];
+    const timelineEvents = Array.isArray(dashboardData?.timeline)
+      ? dashboardData.timeline
+      : [];
 
     return (
       <>
         <PageHeader
           title="My Timeline"
-          description="A chronological view of your learning journey."
+          description="A chronological view of your milestones and progress."
+          userName={currentUser.name}
         />
 
-        <Panel title="Learning Journey">
-          <div className="timeline">
-            {events.map(([date, title], index) => (
-              <div className="timeline-event" key={`${date}-${index}`}>
-                <span className="timeline-dot" />
-                <div>
-                  <small>{date}</small>
-                  <h4>{title}</h4>
+        <Panel title="Growth Timeline">
+          {timelineEvents.length === 0 ? (
+            <EmptyState message="No timeline items available yet." />
+          ) : (
+            <div className="timeline">
+              {timelineEvents.map((ev, index) => (
+                <div className="timeline-event" key={ev.id || index}>
+                  <span className="timeline-dot" />
+                  <div>
+                    <small>{ev.date || formatStatusLabel(ev.type)}</small>
+                    <h4>{ev.title || ev.name}</h4>
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </Panel>
       </>
     );
   }
-
-  // ==============================
-  // REPORTS
-  // ==============================
 
   function ReportsPage() {
-    return (
-      <>
-        <PageHeader
-          title="Reports & Analytics"
-          description="Review a summary of your current development."
-        />
-
-        <div className="stats-grid">
-          <StatCard label="CGPA" value="3.48" note="Sample academic record" />
-          <StatCard label="Projects Completed" value={completedProjects} note={`Out of ${projects.length} projects`} />
-          <StatCard label="Research Activities" value={research.length} note="Recorded activities" />
-          <StatCard label="Goals Completed" value={`${completedGoals}/${goals.length}`} note="Current goal progress" />
-        </div>
-
-        <Panel title="Skills Report">
-          {skills.map((skill) => (
-            <div className="progress-item" key={skill.id}>
-              <div className="progress-heading">
-                <span>{skill.name}</span>
-                <strong>{skill.progress}%</strong>
-              </div>
-              <ProgressBar value={skill.progress} />
-            </div>
-          ))}
-        </Panel>
-
-        <Panel title="Project Summary">
-          <p className="report-text">
-            {completedProjects} of {projects.length} projects are marked as completed.
-          </p>
-          <p className="report-text">
-            {research.length} research activities are currently recorded.
-          </p>
-          <p className="report-text">
-            {completedGoals} of {goals.length} learning goals are completed.
-          </p>
-        </Panel>
-      </>
-    );
-  }
-
-  // ==============================
-  // HEALTH CHECK
-  // ==============================
-
-  function HealthCheckPage() {
-    const checks = [
-      "I followed my planned study routine.",
-      "I practiced coding this week.",
-      "I made progress on my project.",
-      "I took enough breaks and rested.",
-      "I reviewed my weekly goals.",
-    ];
-
-    const checkedCount = checks.filter((item) =>
-      healthChecks.includes(item)
+    const completedProjectsCount = projects.filter(
+      (p) => p.status === "completed"
     ).length;
 
     return (
       <>
         <PageHeader
-          title="Health Check & Alerts"
-          description="Reflect on your study habits and weekly wellbeing."
+          title="Reports & Analytics"
+          description="Live summary grounded in your PostgreSQL database."
+          userName={currentUser.name}
         />
 
-        <div className="stats-grid three-stats">
-          <StatCard label="Completed Checks" value={`${checkedCount}/${checks.length}`} note="This week's self-check" />
-          <StatCard label="Study Routine" value={checkedCount >= 3 ? "Good" : "Review"} note="Based on your checklist" />
-          <StatCard label="Reminder" value="Weekly" note="Review your habits regularly" />
+        <div className="stats-grid">
+          <StatCard
+            label="CGPA"
+            value={
+              reportSummary?.academic?.currentCgpa ??
+              dashboardData?.academic?.currentCgpa ??
+              "0.00"
+            }
+            note={reportSummary?.academic?.trend || "Academic summary"}
+          />
+          <StatCard
+            label="Projects Completed"
+            value={
+              reportSummary?.projects?.completedProjects ?? completedProjectsCount
+            }
+            note={`Out of ${projects.length} projects`}
+          />
+          <StatCard
+            label="Research Activities"
+            value={reportSummary?.research?.totalResearch ?? research.length}
+            note="Recorded activities"
+          />
+          <StatCard
+            label="Achievements"
+            value={
+              reportSummary?.achievements?.totalAchievements ??
+              achievements.length
+            }
+            note="Earned milestones"
+          />
         </div>
 
-        <Panel title="Weekly Self Assessment">
-          {checks.map((item) => (
-            <label className="check-item" key={item}>
-              <input
-                type="checkbox"
-                checked={healthChecks.includes(item)}
-                onChange={() => toggleHealth(item)}
-              />
-              <span>{item}</span>
-            </label>
-          ))}
-
-          <div className="alert-note">
-            <strong>Reminder:</strong> Balance study, project work, breaks and rest.
-            This checklist is a personal reflection tool, not a medical assessment.
-          </div>
+        <Panel title="Skills Report">
+          {skills.length === 0 ? (
+            <EmptyState message="No skills recorded yet." />
+          ) : (
+            skills.map((skill) => {
+              const pct = Number(skill.progressPercent ?? skill.progress ?? 0);
+              return (
+                <div className="progress-item" key={skill.id}>
+                  <div className="progress-heading">
+                    <span>{skill.name}</span>
+                    <strong>{pct}%</strong>
+                  </div>
+                  <ProgressBar value={pct} />
+                </div>
+              );
+            })
+          )}
         </Panel>
       </>
     );
   }
 
-  // ==============================
-  // NEXT STEPS
-  // ==============================
+  function HealthCheckPage() {
+    return (
+      <>
+        <PageHeader
+          title="Health Check & Alerts"
+          description="Activity and inactivity alerts evaluated from your stored records."
+          userName={currentUser.name}
+        />
+
+        <div className="stats-grid three-stats">
+          <StatCard
+            label="Active Alerts"
+            value={healthAlerts.length}
+            note="Evaluated from database"
+          />
+          <StatCard
+            label="Tracked Skills"
+            value={skills.length}
+            note="Monitored for activity"
+          />
+          <StatCard
+            label="Tracked Projects"
+            value={projects.length}
+            note="Monitored for milestones"
+          />
+        </div>
+
+        <Panel title="Development Health Alerts">
+          {healthAlerts.length === 0 ? (
+            <div className="alert-note">
+              <strong>All clear!</strong> No inactivity or risk alerts detected
+              for your current records.
+            </div>
+          ) : (
+            healthAlerts.map((alert, idx) => (
+              <div className="alert-note" key={alert.id || idx}>
+                <strong>{alert.title || formatStatusLabel(alert.category)}</strong>
+                {alert.reason && <p>{alert.reason}</p>}
+              </div>
+            ))
+          )}
+        </Panel>
+      </>
+    );
+  }
 
   function NextStepsPage() {
     return (
       <>
         <PageHeader
           title="Next Steps"
-          description="Set priorities and track your upcoming goals."
+          description="Recommended next actions generated from your database records."
+          userName={currentUser.name}
         />
 
-        <Panel title="Add a New Goal">
-          <form className="form-grid" onSubmit={addGoal}>
-            <label>
-              Goal description
-              <input
-                value={goalTitle}
-                onChange={(event) => setGoalTitle(event.target.value)}
-                placeholder="Enter your next goal"
-                required
-              />
-            </label>
-            <button className="primary-button" type="submit">+ Add Goal</button>
-          </form>
-        </Panel>
-
-        <Panel title="My Goals">
-          {goals.length === 0 ? (
-            <EmptyState title="No goals yet" message="Add your first learning goal." />
+        <Panel title="Recommended Next Steps">
+          {nextSteps.length === 0 ? (
+            <EmptyState message="No next steps returned from backend yet." />
           ) : (
-            goals.map((goal) => (
-              <label className={`check-item ${goal.done ? "checked-goal" : ""}`} key={goal.id}>
-                <input
-                  type="checkbox"
-                  checked={goal.done}
-                  onChange={() => toggleGoal(goal.id)}
-                />
-                <span>{goal.title}</span>
-                <small>{goal.done ? "Completed" : "Pending"}</small>
-              </label>
+            nextSteps.map((step, idx) => (
+              <div className="simple-row" key={step.id || idx}>
+                <div>
+                  <strong>{step.title}</strong>
+                  {step.reason && <p className="muted">{step.reason}</p>}
+                </div>
+                <span>{formatStatusLabel(step.targetType || "Action")}</span>
+              </div>
             ))
           )}
-
-          <div className="goal-summary">
-            {completedGoals} of {goals.length} goals completed
-          </div>
         </Panel>
       </>
     );
   }
-
-  // ==============================
-  // AI ASSISTANT
-  // ==============================
 
   function AIAssistantPage() {
     return (
       <>
         <PageHeader
           title="AI Assistant"
-          description="A preview of your personal learning assistant."
+          description="Ask questions grounded in your MyGrowthDiary PostgreSQL data."
+          userName={currentUser.name}
         />
 
         <Panel title="Ask Your Learning Assistant">
@@ -1570,7 +1282,10 @@ function App() {
             <span className="assistant-icon">✦</span>
             <div>
               <h4>Hello! How can I help?</h4>
-              <p>Ask about study planning, skills or project organization.</p>
+              <p>
+                Ask about your CGPA trend, skills, projects, health alerts, or
+                next steps.
+              </p>
             </div>
           </div>
 
@@ -1578,25 +1293,40 @@ function App() {
             <input
               value={assistantQuestion}
               onChange={(event) => setAssistantQuestion(event.target.value)}
-              placeholder="Ask a question..."
+              placeholder="Ask about your CGPA, skills, projects, or next steps..."
+              disabled={assistantLoading}
             />
-            <button className="primary-button" type="submit">Send</button>
+            <button
+              className="primary-button"
+              type="submit"
+              disabled={assistantLoading}
+            >
+              {assistantLoading ? "Asking..." : "Send"}
+            </button>
           </form>
 
           {assistantMessage && (
-            <div className="assistant-response">{assistantMessage}</div>
+            <div className="assistant-response">
+              <p>{assistantMessage}</p>
+              {assistantRelated.length > 0 && (
+                <div style={{ marginTop: "8px" }}>
+                  <strong>Related records:</strong>
+                  <ul>
+                    {assistantRelated.map((item, idx) => (
+                      <li key={idx}>{item.title}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
           )}
-
-          <p className="muted small-note">
-            AI responses are not connected yet. This is the frontend UI preview only.
-          </p>
         </Panel>
 
         <Panel title="Suggested Questions">
           {[
-            "How can I improve my React skills?",
-            "Help me plan my weekly study routine.",
-            "How should I organize my DBMS project?",
+            "What is my current CGPA and semester trend?",
+            "Show my skills progress summary",
+            "What are my next recommended steps?",
           ].map((question) => (
             <button
               className="suggestion-button"
@@ -1607,40 +1337,6 @@ function App() {
               {question}
             </button>
           ))}
-        </Panel>
-      </>
-    );
-  }
-
-  // ==============================
-  // SETTINGS
-  // ==============================
-
-  function SettingsPage() {
-    return (
-      <>
-        <PageHeader
-          title="Settings"
-          description="Manage your profile and preferences."
-        />
-
-        <Panel title="Profile Information">
-          <div className="simple-row">
-            <strong>Name</strong>
-            <span>Sneha</span>
-          </div>
-          <div className="simple-row">
-            <strong>Project</strong>
-            <span>MyGrowthDiary</span>
-          </div>
-          <div className="simple-row">
-            <strong>Role</strong>
-            <span>Frontend & UI/UX</span>
-          </div>
-          <div className="simple-row">
-            <strong>Account settings</strong>
-            <span>Demo preview</span>
-          </div>
         </Panel>
       </>
     );
@@ -1681,8 +1377,6 @@ function App() {
         return NextStepsPage();
       case "AI Assistant":
         return AIAssistantPage();
-      case "Settings":
-        return SettingsPage();
       default:
         return DashboardPage();
     }
@@ -1693,7 +1387,7 @@ function App() {
   // ==============================
 
   if (!isLoggedIn) {
-    return <Login onLogin={handleDemoLogin} />;
+    return <Login onLogin={handleLoginSuccess} />;
   }
 
   // ==============================
@@ -1721,36 +1415,19 @@ function App() {
           ))}
         </nav>
 
-        <div className="sidebar-footer">
-          <button
-            type="button"
-            className={`nav-item ${activePage === "Settings" ? "active" : ""}`}
-            onClick={() => setActivePage("Settings")}
-          >
-            ⚙️ Settings
-          </button>
-
+        <div style={{ padding: "12px 16px" }}>
           <button
             type="button"
             className="nav-item"
-            onClick={() => setActivePage("Dashboard")}
-          >
-            ↪ Back to Dashboard
-          </button>
-
-          <button
-            type="button"
-            className="nav-item"
+            style={{ width: "100%", textAlign: "left" }}
             onClick={handleLogout}
           >
-            ↪ Logout
+            Sign Out
           </button>
         </div>
       </aside>
 
-      <main className="main-content">
-        {renderPage()}
-      </main>
+      <main className="main-content">{renderPage()}</main>
     </div>
   );
 }
