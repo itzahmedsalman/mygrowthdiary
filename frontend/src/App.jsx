@@ -278,6 +278,10 @@ function App() {
   const [assistantMessage, setAssistantMessage] = useState("");
   const [assistantRelated, setAssistantRelated] = useState([]);
   const [assistantLoading, setAssistantLoading] = useState(false);
+  const [semesterInput, setSemesterInput] = useState("");
+  const [cgpaInput, setCgpaInput] = useState("");
+  const [submittingAcademic, setSubmittingAcademic] = useState(false);
+  const [academicFormError, setAcademicFormError] = useState("");
 
   function resetAllDataState() {
     setDashboardData(null);
@@ -812,11 +816,6 @@ function App() {
   }
 
   function AcademicPage() {
-    const [semesterInput, setSemesterInput] = useState("");
-    const [cgpaInput, setCgpaInput] = useState("");
-    const [submitting, setSubmitting] = useState(false);
-    const [formError, setFormError] = useState("");
-
     const latestRecord =
       academicRecords.length > 0
         ? academicRecords[academicRecords.length - 1]
@@ -827,12 +826,12 @@ function App() {
 
     async function handleAddRecord(e) {
       e.preventDefault();
-      setFormError("");
+      setAcademicFormError("");
       const trimmedSemester = semesterInput.trim();
       const numericCgpa = Number(cgpaInput);
 
       if (!trimmedSemester) {
-        setFormError("Semester name is required.");
+        setAcademicFormError("Semester name is required.");
         return;
       }
       if (
@@ -841,12 +840,12 @@ function App() {
         numericCgpa < 0 ||
         numericCgpa > 4
       ) {
-        setFormError("CGPA must be between 0.00 and 4.00.");
+        setAcademicFormError("CGPA must be between 0.00 and 4.00.");
         return;
       }
 
       try {
-        setSubmitting(true);
+        setSubmittingAcademic(true);
         await api.createAcademicRecord({
           semester: trimmedSemester,
           cgpa: numericCgpa,
@@ -855,9 +854,9 @@ function App() {
         setCgpaInput("");
         await refreshAllBackendData();
       } catch (err) {
-        setFormError(err.message || "Failed to save academic record.");
+        setAcademicFormError(err.message || "Failed to save academic record.");
       } finally {
-        setSubmitting(false);
+        setSubmittingAcademic(false);
       }
     }
 
@@ -957,12 +956,12 @@ function App() {
             <button
               type="submit"
               className="primary-button"
-              disabled={submitting}
+              disabled={submittingAcademic}
             >
-              {submitting ? "Saving..." : "Save Record"}
+              {submittingAcademic ? "Saving..." : "Save Record"}
             </button>
           </form>
-          {formError && <ErrorMessage message={formError} />}
+          {academicFormError && <ErrorMessage message={academicFormError} />}
         </Panel>
 
         <Panel title="Semester Overview">
