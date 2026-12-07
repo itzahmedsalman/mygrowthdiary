@@ -1,6 +1,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import "./App.css";
+import Login from "./Login";
 
 import {
   EmptyState,
@@ -30,10 +31,7 @@ function BackendStatus() {
   return (
     <section className="panel">
       <h3>Backend Connection</h3>
-
-      <p>
-        Check whether the MyGrowthDiary backend server is reachable.
-      </p>
+      <p>Check whether the MyGrowthDiary backend server is reachable.</p>
 
       <button
         type="button"
@@ -44,15 +42,10 @@ function BackendStatus() {
         {loading ? "Checking..." : "Check Backend Connection"}
       </button>
 
-      {loading && (
-        <Loading message="Connecting to backend..." />
-      )}
+      {loading && <Loading message="Connecting to backend..." />}
 
       {error && (
-        <ErrorMessage
-          message={error}
-          onRetry={checkConnection}
-        />
+        <ErrorMessage message={error} onRetry={checkConnection} />
       )}
 
       {!loading && !error && data && (
@@ -244,6 +237,19 @@ function App() {
     };
   }, []);
 
+  // LOGIN STATE
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+
+  function handleDemoLogin(credentials) {
+    setIsLoggedIn(true);
+    setActivePage("Dashboard");
+  }
+
+  function handleLogout() {
+    setIsLoggedIn(false);
+    setActivePage("Dashboard");
+  }
+
   const [skills] = useState(initialSkills);
 
   const [projects, setProjects] = useState(() =>
@@ -378,10 +384,7 @@ function App() {
   function addAchievement(event) {
     event.preventDefault();
 
-    const error = validateRequired(
-      achievementTitle,
-      "Achievement title"
-    );
+    const error = validateRequired(achievementTitle, "Achievement title");
 
     if (error) {
       alert(error);
@@ -475,16 +478,8 @@ function App() {
   function saveProjectEdit(event) {
     event.preventDefault();
 
-    const nameError = validateRequired(
-      projectEditForm.name,
-      "Project name"
-    );
-
-    const categoryError = validateRequired(
-      projectEditForm.category,
-      "Project category"
-    );
-
+    const nameError = validateRequired(projectEditForm.name, "Project name");
+    const categoryError = validateRequired(projectEditForm.category, "Project category");
     const progressError = validateProgress(projectEditForm.progress);
 
     if (nameError || categoryError || progressError) {
@@ -542,15 +537,8 @@ function App() {
   function saveResearchEdit(event) {
     event.preventDefault();
 
-    const titleError = validateRequired(
-      researchEditForm.title,
-      "Research title"
-    );
-
-    const topicError = validateRequired(
-      researchEditForm.topic,
-      "Research topic"
-    );
+    const titleError = validateRequired(researchEditForm.title, "Research title");
+    const topicError = validateRequired(researchEditForm.topic, "Research topic");
 
     if (titleError || topicError) {
       alert(titleError || topicError);
@@ -646,10 +634,7 @@ function App() {
   function sendAssistantQuestion(event) {
     event.preventDefault();
 
-    const error = validateRequired(
-      assistantQuestion,
-      "Your question"
-    );
+    const error = validateRequired(assistantQuestion, "Your question");
 
     if (error) {
       alert(error);
@@ -732,10 +717,7 @@ function App() {
 
         <Panel title="Project Overview">
           {projects.length === 0 ? (
-            <EmptyState
-              title="No projects yet"
-              message="Your projects will appear here."
-            />
+            <EmptyState title="No projects yet" message="Your projects will appear here." />
           ) : (
             <div className="project-grid">
               {projects.map((project) => (
@@ -996,10 +978,7 @@ function App() {
           />
 
           {filteredProjects.length === 0 ? (
-            <EmptyState
-              title="No projects found"
-              message="Try another search or add a project."
-            />
+            <EmptyState title="No projects found" message="Try another search or add a project." />
           ) : (
             <div className="project-grid">
               {filteredProjects.map((project) => (
@@ -1069,14 +1048,8 @@ function App() {
                       </label>
 
                       <div className="form-actions">
-                        <button className="primary-button" type="submit">
-                          Save Changes
-                        </button>
-                        <button
-                          type="button"
-                          style={actionButtonStyle}
-                          onClick={() => setEditingProjectId(null)}
-                        >
+                        <button className="primary-button" type="submit">Save Changes</button>
+                        <button type="button" style={actionButtonStyle} onClick={() => setEditingProjectId(null)}>
                           Cancel
                         </button>
                       </div>
@@ -1101,9 +1074,7 @@ function App() {
                       <select
                         id={`project-${project.id}`}
                         value={project.status}
-                        onChange={(event) =>
-                          updateProjectStatus(project.id, event.target.value)
-                        }
+                        onChange={(event) => updateProjectStatus(project.id, event.target.value)}
                       >
                         <option>Planning</option>
                         <option>In Progress</option>
@@ -1111,18 +1082,10 @@ function App() {
                       </select>
 
                       <div className="card-actions">
-                        <button
-                          type="button"
-                          style={editButtonStyle}
-                          onClick={() => startProjectEdit(project)}
-                        >
+                        <button type="button" style={editButtonStyle} onClick={() => startProjectEdit(project)}>
                           Edit
                         </button>
-                        <button
-                          type="button"
-                          style={deleteButtonStyle}
-                          onClick={() => deleteProject(project.id)}
-                        >
+                        <button type="button" style={deleteButtonStyle} onClick={() => deleteProject(project.id)}>
                           Delete
                         </button>
                       </div>
@@ -1171,27 +1134,18 @@ function App() {
               />
             </label>
 
-            <button className="primary-button" type="submit">
-              + Add Research
-            </button>
+            <button className="primary-button" type="submit">+ Add Research</button>
           </form>
         </Panel>
 
         <Panel title="Research List">
           {research.length === 0 ? (
-            <EmptyState
-              title="No research activities"
-              message="Add your first research activity."
-            />
+            <EmptyState title="No research activities" message="Add your first research activity." />
           ) : (
             research.map((item) => (
               <div className="list-card" key={item.id}>
                 {editingResearchId === item.id ? (
-                  <form
-                    className="form-grid"
-                    style={{ width: "100%" }}
-                    onSubmit={saveResearchEdit}
-                  >
+                  <form className="form-grid" style={{ width: "100%" }} onSubmit={saveResearchEdit}>
                     <label>
                       Research title
                       <input
@@ -1252,14 +1206,8 @@ function App() {
                     </label>
 
                     <div className="form-actions">
-                      <button className="primary-button" type="submit">
-                        Save Changes
-                      </button>
-                      <button
-                        type="button"
-                        style={actionButtonStyle}
-                        onClick={() => setEditingResearchId(null)}
-                      >
+                      <button className="primary-button" type="submit">Save Changes</button>
+                      <button type="button" style={actionButtonStyle} onClick={() => setEditingResearchId(null)}>
                         Cancel
                       </button>
                     </div>
@@ -1275,18 +1223,10 @@ function App() {
                       <span className={`status ${item.status === "Completed" ? "success" : "progress-status"}`}>
                         {item.status}
                       </span>
-                      <button
-                        type="button"
-                        style={editButtonStyle}
-                        onClick={() => startResearchEdit(item)}
-                      >
+                      <button type="button" style={editButtonStyle} onClick={() => startResearchEdit(item)}>
                         Edit
                       </button>
-                      <button
-                        type="button"
-                        style={deleteButtonStyle}
-                        onClick={() => deleteResearch(item.id)}
-                      >
+                      <button type="button" style={deleteButtonStyle} onClick={() => deleteResearch(item.id)}>
                         Delete
                       </button>
                     </div>
@@ -1337,18 +1277,13 @@ function App() {
               </select>
             </label>
 
-            <button className="primary-button" type="submit">
-              + Save Achievement
-            </button>
+            <button className="primary-button" type="submit">+ Save Achievement</button>
           </form>
         </Panel>
 
         <Panel title="My Achievements">
           {achievements.length === 0 ? (
-            <EmptyState
-              title="No achievements yet"
-              message="Your achievements will appear here."
-            />
+            <EmptyState title="No achievements yet" message="Your achievements will appear here." />
           ) : (
             <div className="achievement-grid">
               {achievements.map((item) => (
@@ -1402,14 +1337,8 @@ function App() {
                       </label>
 
                       <div className="form-actions">
-                        <button className="primary-button" type="submit">
-                          Save Changes
-                        </button>
-                        <button
-                          type="button"
-                          style={actionButtonStyle}
-                          onClick={() => setEditingAchievementId(null)}
-                        >
+                        <button className="primary-button" type="submit">Save Changes</button>
+                        <button type="button" style={actionButtonStyle} onClick={() => setEditingAchievementId(null)}>
                           Cancel
                         </button>
                       </div>
@@ -1421,18 +1350,10 @@ function App() {
                       <p>{item.category} · {item.date}</p>
 
                       <div className="card-actions">
-                        <button
-                          type="button"
-                          style={editButtonStyle}
-                          onClick={() => startAchievementEdit(item)}
-                        >
+                        <button type="button" style={editButtonStyle} onClick={() => startAchievementEdit(item)}>
                           Edit
                         </button>
-                        <button
-                          type="button"
-                          style={deleteButtonStyle}
-                          onClick={() => deleteAchievement(item.id)}
-                        >
+                        <button type="button" style={deleteButtonStyle} onClick={() => deleteAchievement(item.id)}>
                           Delete
                         </button>
                       </div>
@@ -1603,24 +1524,16 @@ function App() {
                 required
               />
             </label>
-            <button className="primary-button" type="submit">
-              + Add Goal
-            </button>
+            <button className="primary-button" type="submit">+ Add Goal</button>
           </form>
         </Panel>
 
         <Panel title="My Goals">
           {goals.length === 0 ? (
-            <EmptyState
-              title="No goals yet"
-              message="Add your first learning goal."
-            />
+            <EmptyState title="No goals yet" message="Add your first learning goal." />
           ) : (
             goals.map((goal) => (
-              <label
-                className={`check-item ${goal.done ? "checked-goal" : ""}`}
-                key={goal.id}
-              >
+              <label className={`check-item ${goal.done ? "checked-goal" : ""}`} key={goal.id}>
                 <input
                   type="checkbox"
                   checked={goal.done}
@@ -1735,8 +1648,6 @@ function App() {
 
   // ==============================
   // PAGE NAVIGATION
-  // Keep direct function calls
-  // to preserve edit input focus.
   // ==============================
 
   function renderPage() {
@@ -1778,6 +1689,14 @@ function App() {
   }
 
   // ==============================
+  // LOGIN SCREEN
+  // ==============================
+
+  if (!isLoggedIn) {
+    return <Login onLogin={handleDemoLogin} />;
+  }
+
+  // ==============================
   // MAIN LAYOUT
   // ==============================
 
@@ -1785,7 +1704,7 @@ function App() {
     <div className="app-layout">
       <aside className="sidebar">
         <div className="sidebar-header">
-          <h2>📗 MyGrowthDiary</h2>
+          <h2>📖 MyGrowthDiary</h2>
           <p>Learn · Build · Grow</p>
         </div>
 
@@ -1817,6 +1736,14 @@ function App() {
             onClick={() => setActivePage("Dashboard")}
           >
             ↪ Back to Dashboard
+          </button>
+
+          <button
+            type="button"
+            className="nav-item"
+            onClick={handleLogout}
+          >
+            ↪ Logout
           </button>
         </div>
       </aside>
